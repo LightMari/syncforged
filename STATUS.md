@@ -1,11 +1,11 @@
 # STATUS (agents update this after every task)
 
 ## RESUME POINT
-- **Last finished task:** H4 — Added `src/ui/adhocPanel.ts` (Host LAN QR code `132×132` + LAN URL + `/api/info` auto-connect, Join LAN form, Same-Device tab, P2P QR slot, peer list, PSP badge) and verified Mode B end-to-end across Chrome contexts (`9823d43d` hash match, per-user undo `4369db8d`, and `Cloud + Ad Hoc (1)` bridge to Cloud `:1234` -> `:5173`).
-- **Task in progress:** H5 — Mode C WebRTC DataChannel (`src/sync/transport/webrtc.ts`) with `iceServers: []`, manual QR / copy-paste Offer & Answer SDP exchange, zero STUN/TURN.
-- **Files touched in Ad Hoc Mode:** `package.json`, `package-lock.json`, `server/ws-core.ts`, `server/index.ts`, `server/host.ts`, `src/sync/transport/types.ts`, `src/sync/transport/websocket.ts`, `src/sync/transport/broadcast.ts`, `src/sync/adhocProvider.ts`, `src/ui/status-bar.ts`, `src/ui/adhocPanel.ts`, `src/style.css`, `src/main.ts`, `STATUS.md`.
+- **Last finished task:** H5 — Implemented Mode C WebRTC DataChannel (`src/sync/transport/webrtc.ts`, `iceServers: []`, chunked binary framing, `SF1:` Offer/Answer QR & copy-paste UI) wired into `adhocPanel` `P2P QR` tab; verified live in Chrome across isolated contexts (`9ed24985` hash match, per-user undo `7d27dafa`, graceful disconnect).
+- **Task in progress:** H6 — Add Vitest Ad Hoc tests (`tests/adhoc.test.ts`), update `TESTING.md`, `README.md`, and check off verified items in `ADHOC_MODE.md`.
+- **Files touched in Ad Hoc Mode:** `package.json`, `package-lock.json`, `server/ws-core.ts`, `server/index.ts`, `server/host.ts`, `src/sync/transport/types.ts`, `src/sync/transport/websocket.ts`, `src/sync/transport/broadcast.ts`, `src/sync/transport/webrtc.ts`, `src/sync/adhocProvider.ts`, `src/ui/status-bar.ts`, `src/ui/adhocPanel.ts`, `src/style.css`, `src/main.ts`, `STATUS.md`.
 - **Known bugs:** None observed.
-- **Next 3 tasks:** H5 (Mode C `src/sync/transport/webrtc.ts`), H6 (Vitest Ad Hoc suite + `ADHOC_MODE.md` checklist + `README.md`), final cleanups & verification.
+- **Next 3 tasks:** H6 (`tests/adhoc.test.ts`, `TESTING.md`, `README.md`, `ADHOC_MODE.md`), final cleanup & full test/build verification.
 
 ## Task Table
 

@@ -1486,6 +1486,27 @@ body,
   margin-bottom: 8px;
 }
 
+.sf-p2p-role-row {
+  display: flex;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+
+.sf-p2p-answer-box {
+  margin-top: 10px;
+}
+
+.sf-p2p-status {
+  margin-top: 8px;
+  font-size: 12px;
+  color: var(--sf-text-muted);
+  line-height: 1.4;
+}
+
+.sf-p2p-status.is-error {
+  color: var(--sf-danger);
+}
+
 .sf-align-btn {
   appearance: none;
   flex: 1;

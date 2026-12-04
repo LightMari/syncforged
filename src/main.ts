@@ -18,6 +18,7 @@ import { createAdhocPanel, type AdhocPanelHandle } from './ui/adhocPanel.ts';
 import { createSyncProvider, type SyncController } from './sync/provider.ts';
 import { createAdhocProvider, type AdhocProvider } from './sync/adhocProvider.ts';
 import { startBroadcastAdhoc } from './sync/transport/broadcast.ts';
+import { mountWebRTCP2PPanel } from './sync/transport/webrtc.ts';
 import { bindUndoShortcuts, undoController, type UndoController } from './doc/undo.ts';
 import { doc, objects, order, localOrigin } from './doc/schema.ts';
 
@@ -102,6 +103,7 @@ async function bootstrap(): Promise<void> {
     () => userController.getName()
   );
   statusBar.onAdhocClick(() => adhocPanel.toggle());
+  mountWebRTCP2PPanel(adhocPanel.getP2PContainer(), adhoc, () => userController.getName());
 
   createUserList(document.body, statusBar.getRightGroupElement(), awareness, {
     roomId,
