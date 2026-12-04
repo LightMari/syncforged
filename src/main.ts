@@ -1,6 +1,8 @@
 import './style.css';
 import { createCanvasApp } from './render/app.ts';
 import { createSceneController } from './render/scene.ts';
+import { createToolManager } from './tools/manager.ts';
+import { createToolbar } from './ui/toolbar.ts';
 import { doc, objects } from './doc/schema.ts';
 
 async function bootstrap(): Promise<void> {
@@ -10,12 +12,24 @@ async function bootstrap(): Promise<void> {
   const canvasApp = await createCanvasApp(host);
   const scene = createSceneController(canvasApp);
 
+  const toolManager = createToolManager({
+    canvasApp,
+    scene,
+    initialColor: '#FFD34A',
+    getUserName: () => 'Local User',
+    openNoteEditor: () => {},
+    closeNoteEditor: () => {},
+  });
+
+  createToolbar(document.body, toolManager);
+
   (window as unknown as {
-    __syncforge?: { doc: typeof doc; objects: typeof objects; scene: typeof scene };
+    __syncforge?: { doc: typeof doc; objects: typeof objects; scene: typeof scene; tools: typeof toolManager };
   }).__syncforge = {
     doc,
     objects,
     scene,
+    tools: toolManager,
   };
 }
 

@@ -6,8 +6,8 @@
 | A2 | Antigravity | done | `src/doc/schema.ts` & `src/doc/api.ts` (Y.Doc, objects Y.Map, Y.Text, Y.Array, localOrigin transactions) |
 | A3 | Antigravity | done | `src/render/app.ts` Pixi v8 app, world container, pan (Space+drag / middle mouse), cursor zoom, grid |
 | A4 | Antigravity | done | `src/render/scene.ts` & `src/render/shapes/*` (dirty-flag ticker reconciler + 5 shape views) |
-| A5 | Antigravity | in_progress | Toolbar & interactive tools |
-| A6 | Antigravity | todo | Note text overlay diffing |
+| A5 | Antigravity | done | `src/tools/*` & `src/ui/toolbar.ts` (select/move/resize throttled 32ms, note, rect, ellipse, arrow, pen on pointerup, delete) |
+| A6 | Antigravity | in_progress | Note text editing overlay via Y.Text prefix/suffix diff |
 | A7 | Antigravity | todo | Status chip, offline toggle placeholder, name prompt, color palette |
 | A8 | Antigravity | todo | Projector UI polish & empty-state hint |
 | A9 | Antigravity | todo | Browser verification & HANDOFF.md |

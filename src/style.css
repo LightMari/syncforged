@@ -1,16 +1,17 @@
 :root {
   color-scheme: dark;
   --sf-bg: #111318;
-  --sf-surface: #1b1f2a;
-  --sf-surface-elevated: #232836;
-  --sf-border: #343b4e;
-  --sf-text: #f3f5f8;
-  --sf-text-muted: #a2acc0;
+  --sf-surface: rgba(24, 28, 38, 0.94);
+  --sf-surface-elevated: #232838;
+  --sf-border: #3a4258;
+  --sf-text: #f8fafc;
+  --sf-text-muted: #b0bad0;
   --sf-accent: #ffd34a;
   --sf-accent-ink: #111318;
   --sf-success: #5ce0b8;
   --sf-danger: #f57b68;
   --sf-info: #7da9ff;
+  --sf-shadow: 0 12px 32px rgba(0, 0, 0, 0.52);
   font-family: Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
 }
 
@@ -32,4 +33,94 @@ body,
   color: var(--sf-text);
   user-select: none;
   -webkit-font-smoothing: antialiased;
+}
+
+.sf-dock {
+  position: fixed;
+  bottom: 18px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 20;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 12px;
+  background: var(--sf-surface);
+  border: 1.5px solid var(--sf-border);
+  border-radius: 16px;
+  box-shadow: var(--sf-shadow);
+  backdrop-filter: blur(12px);
+  max-width: calc(100vw - 24px);
+}
+
+.sf-tool-group {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.sf-tool-btn {
+  appearance: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 11px;
+  border-radius: 10px;
+  border: 1.5px solid transparent;
+  background: transparent;
+  color: var(--sf-text);
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 0.12s ease, border-color 0.12s ease, color 0.12s ease, transform 0.08s ease;
+}
+
+.sf-tool-btn:hover {
+  background: var(--sf-surface-elevated);
+  border-color: var(--sf-border);
+}
+
+.sf-tool-btn:active {
+  transform: translateY(1px);
+}
+
+.sf-tool-btn.is-active {
+  background: var(--sf-accent);
+  color: var(--sf-accent-ink);
+  border-color: var(--sf-accent);
+}
+
+.sf-tool-btn[data-tool='delete'].is-active {
+  background: var(--sf-danger);
+  color: #111318;
+  border-color: var(--sf-danger);
+}
+
+.sf-tool-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.sf-kbd {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 10px;
+  font-weight: 700;
+  padding: 1px 5px;
+  border-radius: 5px;
+  background: rgba(255, 255, 255, 0.1);
+  color: inherit;
+  opacity: 0.78;
+}
+
+.sf-tool-btn.is-active .sf-kbd {
+  background: rgba(17, 19, 24, 0.16);
+  opacity: 0.9;
+}
+
+@media (max-width: 860px) {
+  .sf-tool-label,
+  .sf-kbd {
+    display: none;
+  }
 }
