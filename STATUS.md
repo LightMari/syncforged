@@ -1,0 +1,18 @@
+# STATUS (agents update this after every task)
+
+| Task | Owner | State | Notes |
+|---|---|---|---|
+| A1 | Antigravity | done | Vite + TypeScript strict scaffold, Pixi v8, Yjs, Vitest, scripts, folder structure |
+| A2 | Antigravity | done | `src/doc/schema.ts` & `src/doc/api.ts` (Y.Doc, objects Y.Map, Y.Text, Y.Array, localOrigin transactions) |
+| A3 | Antigravity | done | `src/render/app.ts` Pixi v8 app, world container, pan (Space+drag / middle mouse), cursor zoom, grid |
+| A4 | Antigravity | in_progress | Reconciler & shape renderers |
+| A5 | Antigravity | todo | Toolbar & interactive tools |
+| A6 | Antigravity | todo | Note text overlay diffing |
+| A7 | Antigravity | todo | Status chip, offline toggle placeholder, name prompt, color palette |
+| A8 | Antigravity | todo | Projector UI polish & empty-state hint |
+| A9 | Antigravity | todo | Browser verification & HANDOFF.md |
+
+## Measured results (fill with real numbers only)
+- FPS @100 / 500 / 1000 objects: —
+- Convergence time (5 clients, 1000 objects): —
+- Known bugs: —
