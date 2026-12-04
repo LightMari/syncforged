@@ -98,21 +98,25 @@ export async function createCanvasApp(host: HTMLElement): Promise<CanvasApp> {
     const majorStep = step * 4;
     const majorScreenStep = majorStep * zoom;
 
-    const dotColor = 0x2c3342;
-    const majorColor = 0x3f495e;
-
+    // Batch all minor grid lines into one Graphics stroke call for smooth 60fps panning
     for (let x = startX; x <= w; x += screenStep) {
-      const worldX = Math.round((x - camX) / zoom);
-      const isMajorX = Math.abs(worldX % majorStep) < 1e-3 || Math.abs(Math.abs(worldX % majorStep) - majorStep) < 1e-3;
-      for (let y = startY; y <= h; y += screenStep) {
-        const worldY = Math.round((y - camY) / zoom);
-        const isMajorY = Math.abs(worldY % majorStep) < 1e-3 || Math.abs(Math.abs(worldY % majorStep) - majorStep) < 1e-3;
-        const isMajor = isMajorX && isMajorY && majorScreenStep >= 48;
-        gridLayer.circle(x, y, isMajor ? 1.8 : 1.1).fill({
-          color: isMajor ? majorColor : dotColor,
-          alpha: isMajor ? 0.9 : 0.75,
-        });
+      gridLayer.moveTo(x, 0).lineTo(x, h);
+    }
+    for (let y = startY; y <= h; y += screenStep) {
+      gridLayer.moveTo(0, y).lineTo(w, y);
+    }
+    gridLayer.stroke({ color: 0x1e2431, width: 1, alpha: 0.75 });
+
+    if (majorScreenStep >= 48) {
+      const majorStartX = ((camX % majorScreenStep) + majorScreenStep) % majorScreenStep;
+      const majorStartY = ((camY % majorScreenStep) + majorScreenStep) % majorScreenStep;
+      for (let x = majorStartX; x <= w; x += majorScreenStep) {
+        gridLayer.moveTo(x, 0).lineTo(x, h);
       }
+      for (let y = majorStartY; y <= h; y += majorScreenStep) {
+        gridLayer.moveTo(0, y).lineTo(w, y);
+      }
+      gridLayer.stroke({ color: 0x2b3346, width: 1, alpha: 0.9 });
     }
 
     // Subtle origin crosshair so users always have a spatial anchor
@@ -122,7 +126,7 @@ export async function createCanvasApp(host: HTMLElement): Promise<CanvasApp> {
         .lineTo(camX + 10, camY)
         .moveTo(camX, camY - 10)
         .lineTo(camX, camY + 10)
-        .stroke({ color: 0x4f5b75, width: 1.5, alpha: 0.7 });
+        .stroke({ color: 0x4f5b75, width: 1.5, alpha: 0.85 });
     }
   }
 
