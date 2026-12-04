@@ -1,11 +1,11 @@
 # STATUS (agents update this after every task)
 
 ## RESUME POINT
-- **Last finished task:** F2 — Upgraded selection (`src/tools/select.ts`, `src/tools/manager.ts`, `src/tools/types.ts`, `src/tools/frame.ts`, `src/tools/line.ts`, `src/tools/text.ts`, `src/ui/toolbar.ts`, `src/ui/palette.ts`, `src/ui/text-editor.ts`) with multi-select (`Shift+click` + marquee), 8 resize handles (`Shift` aspect, `Alt` center), rotation handle (`Shift` 15° snap), arrow-key nudge (`1px`/`10px`), and new `frame`/`line`/`text` tools.
-- **Task in progress:** F3 — Right Properties panel (`src/ui/properties-panel.ts`) with per-field Yjs writes and `Mixed` multi-select support.
-- **Files touched in Figma features:** `src/doc/schema.ts`, `src/doc/api.ts`, `ARCHITECTURE.md`, `src/render/scene.ts`, `src/render/shapes/*`, `src/tools/*`, `src/ui/toolbar.ts`, `src/ui/palette.ts`, `src/ui/text-editor.ts`, `src/main.ts`, `STATUS.md`.
+- **Last finished task:** F3 — Built Right Properties panel (`src/ui/properties-panel.ts`) with per-field Yjs writes (X, Y, W, H, Rotation, Corner Radius, Opacity, Fill, Stroke + Width, Typography, Frame clipContent) and `"Mixed"` multi-select support. Verified in two Chrome windows (fill sync + undo + offline same-rect fill & radius merge + Mixed placeholder).
+- **Task in progress:** F4 — Left Layers panel (`src/ui/layers-panel.ts`: tree in z-order, click to select, double-click rename, eye toggle, lock toggle, drag-reorder, keyed diff updates).
+- **Files touched in Figma features:** `src/doc/schema.ts`, `src/doc/api.ts`, `ARCHITECTURE.md`, `src/render/scene.ts`, `src/render/shapes/*`, `src/tools/*`, `src/ui/toolbar.ts`, `src/ui/palette.ts`, `src/ui/text-editor.ts`, `src/ui/properties-panel.ts`, `src/style.css`, `src/main.ts`, `STATUS.md`.
 - **Known bugs:** None observed.
-- **Next 3 tasks:** F3 (Right Properties panel), F4 (Left Layers panel), F5 (Frames/Text/Group verification).
+- **Next 3 tasks:** F4 (Left Layers panel), F5 (Frames + Text + Group/Ungroup), F6 (Figma shortcuts + duplicate + copy/paste + z-order).
 
 ## Task Table
 
