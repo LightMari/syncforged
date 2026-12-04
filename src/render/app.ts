@@ -20,6 +20,10 @@ export interface CanvasApp {
   getCamera(): CameraState;
   setCamera(x: number, y: number, zoom: number): void;
   resetCamera(): void;
+  zoomBy(factor: number): void;
+  zoomToFit(bounds: { x: number; y: number; w: number; h: number } | null): void;
+  toggleGrid(): boolean;
+  isGridVisible(): boolean;
   screenToWorld(screenX: number, screenY: number): Point;
   worldToScreen(worldX: number, worldY: number): Point;
   isSpacePressed(): boolean;
@@ -64,6 +68,7 @@ export async function createCanvasApp(host: HTMLElement): Promise<CanvasApp> {
   world.scale.set(1);
 
   const cameraListeners = new Set<(cam: CameraState) => void>();
+  let gridVisible = true;
 
   function getCamera(): CameraState {
     return {
@@ -81,6 +86,7 @@ export async function createCanvasApp(host: HTMLElement): Promise<CanvasApp> {
     const camY = world.position.y;
 
     gridLayer.clear();
+    if (!gridVisible) return;
 
     // Adapt grid density so dots never crowd when zoomed far out
     let step = GRID_SPACING;
@@ -147,6 +153,39 @@ export async function createCanvasApp(host: HTMLElement): Promise<CanvasApp> {
 
   function resetCamera(): void {
     setCamera(app.screen.width * 0.5, app.screen.height * 0.5, 1);
+  }
+
+  function zoomBy(factor: number): void {
+    const cx = app.screen.width * 0.5;
+    const cy = app.screen.height * 0.5;
+    const oldZoom = world.scale.x;
+    const newZoom = Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, oldZoom * factor));
+    const wx = (cx - world.position.x) / oldZoom;
+    const wy = (cy - world.position.y) / oldZoom;
+    setCamera(cx - wx * newZoom, cy - wy * newZoom, newZoom);
+  }
+
+  function zoomToFit(bounds: { x: number; y: number; w: number; h: number } | null): void {
+    if (!bounds || bounds.w <= 0 || bounds.h <= 0) {
+      resetCamera();
+      return;
+    }
+    const pad = 120;
+    const availW = Math.max(200, app.screen.width - pad * 2);
+    const availH = Math.max(200, app.screen.height - pad * 2);
+    const zoom = Math.min(
+      1.5,
+      Math.max(MIN_ZOOM, Math.min(availW / bounds.w, availH / bounds.h))
+    );
+    const cx = bounds.x + bounds.w / 2;
+    const cy = bounds.y + bounds.h / 2;
+    setCamera(app.screen.width * 0.5 - cx * zoom, app.screen.height * 0.5 - cy * zoom, zoom);
+  }
+
+  function toggleGrid(): boolean {
+    gridVisible = !gridVisible;
+    drawGrid();
+    return gridVisible;
   }
 
   function screenToWorld(screenX: number, screenY: number): Point {
@@ -294,6 +333,10 @@ export async function createCanvasApp(host: HTMLElement): Promise<CanvasApp> {
     getCamera,
     setCamera,
     resetCamera,
+    zoomBy,
+    zoomToFit,
+    toggleGrid,
+    isGridVisible: () => gridVisible,
     screenToWorld,
     worldToScreen,
     isSpacePressed: () => spaceDown || panning,

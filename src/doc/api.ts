@@ -596,6 +596,62 @@ export function duplicateObjects(
   return validRoots.map((id) => idRemap.get(id)!).filter(Boolean);
 }
 
+export function pasteObjects(
+  snapshots: CanvasObjectSnapshot[],
+  offset = 24,
+  createdBy = localOrigin.user
+): string[] {
+  if (snapshots.length === 0) return [];
+  const idRemap = new Map<string, string>();
+  for (const snap of snapshots) {
+    idRemap.set(snap.id, createObjectId());
+  }
+
+  const createdRoots: string[] = [];
+  doc.transact(() => {
+    for (const snap of snapshots) {
+      const newId = idRemap.get(snap.id)!;
+      const mappedParent =
+        snap.parentId && idRemap.has(snap.parentId) ? idRemap.get(snap.parentId)! : null;
+      if (!mappedParent) createdRoots.push(newId);
+
+      const copyMap = writeObjectToMap(newId, {
+        id: newId,
+        type: snap.type,
+        name: snap.name,
+        x: snap.x + offset,
+        y: snap.y + offset,
+        w: snap.w,
+        h: snap.h,
+        rotation: snap.rotation,
+        color: snap.color,
+        fill: snap.hasExplicitFill ? snap.fill : undefined,
+        stroke: snap.hasExplicitStroke ? snap.stroke : undefined,
+        strokeWidth: snap.strokeWidth,
+        radius: snap.radius,
+        opacity: snap.opacity,
+        locked: false,
+        visible: snap.visible,
+        parentId: mappedParent,
+        fontSize: snap.fontSize,
+        fontWeight: snap.fontWeight,
+        textAlign: snap.textAlign,
+        clipContent: snap.clipContent,
+        text: snap.text,
+        x2: snap.x2 !== undefined ? snap.x2 + offset : undefined,
+        y2: snap.y2 !== undefined ? snap.y2 + offset : undefined,
+        points: snap.points,
+        createdBy,
+      });
+
+      objects.set(newId, copyMap);
+      order.push([newId]);
+    }
+  }, localOrigin);
+
+  return createdRoots;
+}
+
 /**
  * Applies a prefix/suffix diff from nextText against the current Y.Text
  * so concurrent edits to other parts of the sticky note or text object merge cleanly.

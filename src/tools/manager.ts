@@ -1,4 +1,19 @@
-import { deleteObjects, moveObjects } from '../doc/api.ts';
+import {
+  bringForward,
+  bringToFront,
+  deleteObjects,
+  duplicateObjects,
+  getDescendants,
+  getObjectSnapshot,
+  getOrderedObjectIds,
+  groupObjects,
+  moveObjects,
+  pasteObjects,
+  sendBackward,
+  sendToBack,
+  ungroupObject,
+} from '../doc/api.ts';
+import { objects, readObjectSnapshot, type CanvasObjectSnapshot } from '../doc/schema.ts';
 import type { CanvasApp } from '../render/app.ts';
 import type { SceneController } from '../render/scene.ts';
 import { createArrowTool } from './arrow.ts';
@@ -45,6 +60,7 @@ export function createToolManager(deps: ToolManagerDeps): ToolManager {
   let activeColor = deps.initialColor;
   let selectedIds: string[] = [];
   let activePointerId: number | null = null;
+  let inMemoryClipboard: CanvasObjectSnapshot[] = [];
 
   const toolListeners = new Set<(tool: ToolId) => void>();
   const colorListeners = new Set<(color: string) => void>();
@@ -174,11 +190,173 @@ export function createToolManager(deps: ToolManagerDeps): ToolManager {
     return tag === 'TEXTAREA' || tag === 'INPUT' || tag === 'SELECT' || target.isContentEditable;
   }
 
+  function collectCopySnapshots(ids: string[]): CanvasObjectSnapshot[] {
+    const allIds = new Set<string>(ids);
+    for (const d of getDescendants(ids)) allIds.add(d);
+    const ordered = getOrderedObjectIds().filter((id) => allIds.has(id));
+    return ordered
+      .map((id) => getObjectSnapshot(id))
+      .filter((s): s is CanvasObjectSnapshot => Boolean(s));
+  }
+
+  function computeBoardBounds(): { x: number; y: number; w: number; h: number } | null {
+    let minX = Number.POSITIVE_INFINITY;
+    let minY = Number.POSITIVE_INFINITY;
+    let maxX = Number.NEGATIVE_INFINITY;
+    let maxY = Number.NEGATIVE_INFINITY;
+    let found = false;
+    for (const id of getOrderedObjectIds()) {
+      const b = scene.getObjectBounds(id);
+      if (!b) continue;
+      found = true;
+      minX = Math.min(minX, b.x);
+      minY = Math.min(minY, b.y);
+      maxX = Math.max(maxX, b.x + b.w);
+      maxY = Math.max(maxY, b.y + b.h);
+    }
+    return found ? { x: minX, y: minY, w: maxX - minX, h: maxY - minY } : null;
+  }
+
+  async function copySelection(): Promise<void> {
+    if (selectedIds.length === 0) return;
+    const snaps = collectCopySnapshots(selectedIds);
+    inMemoryClipboard = snaps;
+    if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
+      try {
+        await navigator.clipboard.writeText(
+          JSON.stringify({ syncforgeClipboard: true, items: snaps })
+        );
+      } catch {
+        // Ignore clipboard permission errors in headless/HTTP contexts
+      }
+    }
+  }
+
+  async function pasteSelection(): Promise<void> {
+    let snaps: CanvasObjectSnapshot[] = inMemoryClipboard;
+    if (navigator.clipboard && typeof navigator.clipboard.readText === 'function') {
+      try {
+        const raw = await navigator.clipboard.readText();
+        const parsed = JSON.parse(raw) as { syncforgeClipboard?: boolean; items?: CanvasObjectSnapshot[] };
+        if (parsed?.syncforgeClipboard && Array.isArray(parsed.items) && parsed.items.length > 0) {
+          snaps = parsed.items;
+        }
+      } catch {
+        // Fallback to in-memory clipboard
+      }
+    }
+    if (snaps.length === 0) return;
+    const newRoots = pasteObjects(snaps, 24, deps.getUserName());
+    if (newRoots.length > 0) {
+      scene.syncNow();
+      setSelectedIds(newRoots);
+    }
+  }
+
   function onKeyDown(e: KeyboardEvent): void {
     if (isEditableTarget(e.target)) return;
-    if (e.metaKey || e.ctrlKey || e.altKey) return;
 
+    const mod = e.ctrlKey || e.metaKey;
     const key = e.key.toLowerCase();
+
+    if (mod) {
+      if (key === 'z' || key === 'y') return; // Handled by undoController
+      if (key === 'd') {
+        e.preventDefault();
+        if (selectedIds.length > 0) {
+          const dupes = duplicateObjects(selectedIds, 24, deps.getUserName());
+          scene.syncNow();
+          setSelectedIds(dupes);
+        }
+        return;
+      }
+      if (key === 'c') {
+        e.preventDefault();
+        void copySelection();
+        return;
+      }
+      if (key === 'v') {
+        e.preventDefault();
+        void pasteSelection();
+        return;
+      }
+      if (key === 'a') {
+        e.preventDefault();
+        const selectable: string[] = [];
+        for (const id of getOrderedObjectIds()) {
+          const map = objects.get(id);
+          if (!map) continue;
+          const snap = readObjectSnapshot(map);
+          if (!snap.visible || snap.locked || snap.type === 'group') continue;
+          if (!snap.parentId) selectable.push(id);
+        }
+        setSelectedIds(selectable);
+        return;
+      }
+      if (key === 'g') {
+        e.preventDefault();
+        if (e.shiftKey) {
+          const released: string[] = [];
+          for (const id of selectedIds) {
+            if (getObjectSnapshot(id)?.type === 'group') {
+              released.push(...ungroupObject(id));
+            }
+          }
+          if (released.length > 0) setSelectedIds(released);
+        } else if (selectedIds.length >= 2) {
+          const gid = groupObjects(selectedIds, deps.getUserName());
+          if (gid) setSelectedIds([gid]);
+        }
+        return;
+      }
+      if (e.key === ']' || e.code === 'BracketRight') {
+        e.preventDefault();
+        for (const id of selectedIds) {
+          if (e.shiftKey) bringToFront(id);
+          else bringForward(id);
+        }
+        return;
+      }
+      if (e.key === '[' || e.code === 'BracketLeft') {
+        e.preventDefault();
+        for (const id of selectedIds) {
+          if (e.shiftKey) sendToBack(id);
+          else sendBackward(id);
+        }
+        return;
+      }
+      if (e.key === '\'' || e.code === 'Quote') {
+        e.preventDefault();
+        canvasApp.toggleGrid();
+        return;
+      }
+      if (e.key === '=' || e.key === '+') {
+        e.preventDefault();
+        canvasApp.zoomBy(1.18);
+        return;
+      }
+      if (e.key === '-') {
+        e.preventDefault();
+        canvasApp.zoomBy(1 / 1.18);
+        return;
+      }
+      return;
+    }
+
+    if (e.altKey) return;
+
+    // Shift+1 zoom to fit, Shift+0 zoom 100%
+    if (e.shiftKey && e.code === 'Digit1') {
+      e.preventDefault();
+      canvasApp.zoomToFit(computeBoardBounds());
+      return;
+    }
+    if (e.shiftKey && e.code === 'Digit0') {
+      e.preventDefault();
+      canvasApp.resetCamera();
+      return;
+    }
+
     if (key === 'v' || key === '1') setActiveTool('select');
     else if (key === 'f') setActiveTool('frame');
     else if (key === 'n' || key === '2') setActiveTool('note');
@@ -189,7 +367,11 @@ export function createToolManager(deps: ToolManagerDeps): ToolManager {
     else if (key === 't') setActiveTool('text');
     else if (key === 'p' || key === '6') setActiveTool('pen');
     else if (key === 'x' || key === '7') setActiveTool('delete');
-    else if (e.key === 'Delete' || e.key === 'Backspace') {
+    else if (e.key === '=' || e.key === '+') {
+      canvasApp.zoomBy(1.18);
+    } else if (e.key === '-') {
+      canvasApp.zoomBy(1 / 1.18);
+    } else if (e.key === 'Delete' || e.key === 'Backspace') {
       if (selectedIds.length > 0) {
         const toDelete = [...selectedIds];
         setSelectedIds([]);
