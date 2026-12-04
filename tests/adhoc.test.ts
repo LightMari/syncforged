@@ -2,7 +2,8 @@ import { describe, expect, it } from 'vitest';
 import * as Y from 'yjs';
 import * as awarenessProtocol from 'y-protocols/awareness';
 import { createAdhocProvider } from '../src/sync/adhocProvider.ts';
-import type { Transport } from '../src/sync/transport/types.ts';
+import { createTransportEmitter, type Transport } from '../src/sync/transport/types.ts';
+import { decodeSignalToken, encodeSignalToken } from '../src/sync/transport/webrtc.ts';
 import { computeDocHash } from '../src/doc/hash.ts';
 import { createBoardUndoManager } from '../src/doc/undo.ts';
 import type { YObjectMap } from '../src/doc/schema.ts';
@@ -279,5 +280,54 @@ describe('AdHocProvider over custom Transport', () => {
 
     peerA.adhoc.destroy();
     peerB.adhoc.destroy();
+  });
+
+  it('5. validates WebRTC SF1 signaling codes, error states, and transport emitter lifecycle', () => {
+    const token = encodeSignalToken('o', 'v=0\r\no=- 123 2 IN IP4 127.0.0.1', 'HostUser');
+    expect(token.startsWith('SF1:')).toBe(true);
+    expect(decodeSignalToken(token)).toEqual({
+      v: 1,
+      t: 'o',
+      sdp: 'v=0\r\no=- 123 2 IN IP4 127.0.0.1',
+      n: 'HostUser',
+    });
+
+    expect(() => decodeSignalToken('   ')).toThrow('Paste a signaling token first');
+    expect(() => decodeSignalToken('SF1:!!!not-base64!!!')).toThrow('Invalid signaling token');
+    const badVersion =
+      'SF1:' + Buffer.from(JSON.stringify({ v: 99, t: 'o', sdp: 'x' })).toString('base64url');
+    expect(() => decodeSignalToken(badVersion)).toThrow('Unrecognized SyncForge P2P token');
+
+    const emitter = createTransportEmitter();
+    const seen: string[] = [];
+    const unsubOpen = emitter.onOpen(() => seen.push('open'), true);
+    const unsubMsg = emitter.onMessage((d) => seen.push(`msg:${d.length}`));
+    const unsubErr = emitter.onError((m) => seen.push(`err:${m}`));
+    const unsubClose = emitter.onClose(() => seen.push('close'));
+    emitter.emitMessage(new Uint8Array([1, 2]));
+    emitter.emitError('timeout');
+    emitter.emitClose();
+    expect(seen).toEqual(['open', 'msg:2', 'err:timeout', 'close']);
+    unsubOpen();
+    unsubMsg();
+    unsubErr();
+    unsubClose();
+
+    const peer = makePeer('solo');
+    const deferred = createMemoryTransportPair('t-def', 'Host', 't-rem', 'Peer', false);
+    const errSpy: Array<string | null> = [];
+    peer.adhoc.onStateChange((s) => errSpy.push(s.lastError));
+    peer.adhoc.setMode('adhoc-p2p');
+    peer.adhoc.addTransport(deferred.a);
+    deferred.open();
+    expect(peer.adhoc.getState().mode).toBe('adhoc-p2p');
+    expect(peer.adhoc.getState().peers).toHaveLength(1);
+    peer.adhoc.removeTransport('t-def');
+    expect(peer.adhoc.getState().peers).toHaveLength(0);
+    peer.adhoc.clearTransports();
+    peer.adhoc.clearError();
+    peer.adhoc.setMode('offline');
+    expect(errSpy.length).toBeGreaterThanOrEqual(2);
+    peer.adhoc.destroy();
   });
 });

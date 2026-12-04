@@ -73,6 +73,42 @@ describe('Photo drag-and-drop validation and Yjs image objects', () => {
     expect(computeInitialImageSize(2400, 1200)).toEqual({ w: 480, h: 240 });
     expect(computeInitialImageSize(1000, 2000)).toEqual({ w: 240, h: 480 });
     expect(computeInitialImageSize(10, 10)).toEqual({ w: 24, h: 24 });
+    expect(computeInitialImageSize(Number.NaN, -5)).toEqual({ w: 320, h: 240 });
+
+    const extremeOver = validateImageFile({
+      name: 'huge.png',
+      type: 'image/png',
+      size: 125 * 1024 * 1024,
+    });
+    expect(extremeOver.ok).toBe(false);
+    if (!extremeOver.ok) expect(extremeOver.message).toContain('125 MB');
+  });
+
+  it('keeps double imports isolated with distinct object IDs and positions', () => {
+    const sampleDataUrl =
+      'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=';
+    const first = createObject({
+      type: 'image',
+      name: 'photo.png',
+      x: 50,
+      y: 50,
+      w: 200,
+      h: 150,
+      color: '#2563EB',
+      src: sampleDataUrl,
+    });
+    const second = createObject({
+      type: 'image',
+      name: 'photo.png',
+      x: 78,
+      y: 78,
+      w: 200,
+      h: 150,
+      color: '#2563EB',
+      src: sampleDataUrl,
+    });
+    expect(first).not.toBe(second);
+    expect(objects.size).toBe(2);
   });
 
   it('persists, duplicates, and syncs image objects and src across Yjs peers', () => {

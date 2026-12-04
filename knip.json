@@ -1,5 +1,5 @@
 {
   "$schema": "https://unpkg.com/knip@6/schema.json",
   "project": ["src/**/*.ts", "server/**/*.ts", "tests/**/*.ts", "e2e/**/*.ts"],
-  "ignoreDependencies": ["jscpd", "madge", "fast-check"]
+  "ignoreDependencies": ["jscpd", "madge"]
 }

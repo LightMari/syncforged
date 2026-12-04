@@ -1,5 +1,7 @@
 # SyncForge
 
+[![CI](https://github.com/LightMari/syncforged/actions/workflows/ci.yml/badge.svg)](https://github.com/LightMari/syncforged/actions/workflows/ci.yml)
+
 *One shared canvas. Keep collaborating even when the network disappears.*
 
 SyncForge is an offline-first, multiplayer visual workspace built for **Team VoidEx** (VIT Hackathon, PS-WEB-03). It combines **PixiJS v8** WebGL/Canvas rendering with **Yjs** CRDT state so teams can sketch, drop sticky notes, connect shapes, work completely offline, and automatically merge concurrent edits—with true per-user undo.
@@ -32,12 +34,12 @@ User Input ─▶ Tools (src/tools/*) ─▶ Y.Doc API (src/doc/api.ts, localOri
 
 | Problem Statement Requirement (PS-WEB-03) | Implementation (`src/`, `server/`) | Automated Verification |
 |---|---|---|
-| Collaborative whiteboard/sticky notes | `Y.Map` shapes (`note`, `rect`, `ellipse`, `arrow`, `line`, `text`, `frame`, `group`, `stroke`, `image`) + `PixiJS v8` canvas (`src/doc/*`, `src/render/*`, `src/tools/*`) | [tests/sync.test.ts](file:///home/maries/Development/vit-hackthon/syncforge/tests/sync.test.ts), [tests/image.test.ts](file:///home/maries/Development/vit-hackthon/syncforge/tests/image.test.ts) |
-| Offline editing + automatic merge | Local `y-indexeddb` hydration before WS connect + Yjs CRDT (`Y.Text` prefix/suffix diffing, per-field `Y.Map`) (`src/sync/provider.ts`, `src/doc/api.ts`) | [tests/sync.test.ts](file:///home/maries/Development/vit-hackthon/syncforge/tests/sync.test.ts) |
-| Concurrent edit resolution + proof | Deterministic FNV-1a board hash (`src/doc/hash.ts`) + Proof Panel (`src/ui/proof-panel.ts`) + same-note/same-box CRDT convergence | [tests/sync.test.ts](file:///home/maries/Development/vit-hackthon/syncforge/tests/sync.test.ts) |
-| Per-user undo after reconnect | `doc.transact(..., localOrigin)` tracked exclusively by `Y.UndoManager` (`src/doc/undo.ts`) | [tests/sync.test.ts](file:///home/maries/Development/vit-hackthon/syncforge/tests/sync.test.ts) |
-| Ad Hoc / zero-internet sync | `BroadcastChannel` tabs, LAN Host WS + QR (`npm run host`, `server/host.ts`), WebRTC `DataChannel` (`iceServers: []`) (`src/sync/adhocProvider.ts`) | [tests/adhoc.test.ts](file:///home/maries/Development/vit-hackthon/syncforge/tests/adhoc.test.ts) |
-| Multi-user rooms & invite flow | Empty local default + `?room=` URL rooms, pending draft transfer, active rooms probe (`src/ui/room-modal.ts`) | [tests/room.test.ts](file:///home/maries/Development/vit-hackthon/syncforge/tests/room.test.ts) |
+| Collaborative whiteboard/sticky notes | `Y.Map` shapes (`note`, `rect`, `ellipse`, `arrow`, `line`, `text`, `frame`, `group`, `stroke`, `image`) + `PixiJS v8` canvas (`src/doc/*`, `src/render/*`, `src/tools/*`) | [tests/sync.test.ts](file:///home/maries/Development/vit-hackthon/syncforge/tests/sync.test.ts), [tests/doc-api.test.ts](file:///home/maries/Development/vit-hackthon/syncforge/tests/doc-api.test.ts), [tests/image.test.ts](file:///home/maries/Development/vit-hackthon/syncforge/tests/image.test.ts) |
+| Offline editing + automatic merge | Local `y-indexeddb` hydration before WS connect + Yjs CRDT (`Y.Text` prefix/suffix diffing, per-field `Y.Map`) (`src/sync/provider.ts`, `src/doc/api.ts`) | [tests/sync.test.ts](file:///home/maries/Development/vit-hackthon/syncforge/tests/sync.test.ts), [tests/property.test.ts](file:///home/maries/Development/vit-hackthon/syncforge/tests/property.test.ts), [e2e/scenario.spec.ts](file:///home/maries/Development/vit-hackthon/syncforge/e2e/scenario.spec.ts) |
+| Concurrent edit resolution + proof | Deterministic FNV-1a board hash (`src/doc/hash.ts`) + Proof Panel (`src/ui/proof-panel.ts`) + same-note/same-box CRDT convergence | [tests/sync.test.ts](file:///home/maries/Development/vit-hackthon/syncforge/tests/sync.test.ts), [tests/property.test.ts](file:///home/maries/Development/vit-hackthon/syncforge/tests/property.test.ts), [e2e/scenario.spec.ts](file:///home/maries/Development/vit-hackthon/syncforge/e2e/scenario.spec.ts) |
+| Per-user undo after reconnect | `doc.transact(..., localOrigin)` tracked exclusively by `Y.UndoManager` (`src/doc/undo.ts`) | [tests/sync.test.ts](file:///home/maries/Development/vit-hackthon/syncforge/tests/sync.test.ts), [tests/doc-api.test.ts](file:///home/maries/Development/vit-hackthon/syncforge/tests/doc-api.test.ts), [e2e/scenario.spec.ts](file:///home/maries/Development/vit-hackthon/syncforge/e2e/scenario.spec.ts) |
+| Ad Hoc / zero-internet sync | `BroadcastChannel` tabs, LAN Host WS + QR (`npm run host`, `server/host.ts`), WebRTC `DataChannel` (`iceServers: []`) (`src/sync/adhocProvider.ts`) | [tests/adhoc.test.ts](file:///home/maries/Development/vit-hackthon/syncforge/tests/adhoc.test.ts), [tests/ws-relay.test.ts](file:///home/maries/Development/vit-hackthon/syncforge/tests/ws-relay.test.ts) |
+| Multi-user rooms, a11y & security | Empty local default + `?room=` URL rooms, WCAG AA landmarks/focus-traps, CSP & WS origin/rate/payload limits (`src/ui/*`, `server/ws-security.ts`, `vercel.json`) | [tests/room.test.ts](file:///home/maries/Development/vit-hackthon/syncforge/tests/room.test.ts), [tests/ws-relay.test.ts](file:///home/maries/Development/vit-hackthon/syncforge/tests/ws-relay.test.ts), [e2e/axe.spec.ts](file:///home/maries/Development/vit-hackthon/syncforge/e2e/axe.spec.ts) |
 
 ---
 
@@ -64,7 +66,10 @@ YPERSISTENCE=./.yjs-data npm run server
 ```
 
 ### Other Commands
-- `npm test` — Run headless Vitest CRDT & Ad Hoc transport tests ([tests/sync.test.ts](file:///home/maries/Development/vit-hackthon/syncforge/tests/sync.test.ts) 6/6, [tests/adhoc.test.ts](file:///home/maries/Development/vit-hackthon/syncforge/tests/adhoc.test.ts) 4/4)
+- `npm test` — Run headless Vitest CRDT, property, relay-security, image, math & room suites (`8` files, `38` tests)
+- `npm run test:coverage` — Run Vitest with V8 coverage thresholds (`90%` statements/functions/lines, `85%` branches over headless core & server relay/security modules)
+- `npm run test:e2e` — Run Playwright headless Chromium suites ([e2e/scenario.spec.ts](file:///home/maries/Development/vit-hackthon/syncforge/e2e/scenario.spec.ts) & [e2e/axe.spec.ts](file:///home/maries/Development/vit-hackthon/syncforge/e2e/axe.spec.ts))
+- `npm run verify` — Run full gate (`lint`, `typecheck`, `test:coverage`, `build`, `audit`, `test:e2e`)
 - `npm run start` — Start only the production Node `y-websocket` server on `PORT` (default `1234`)
 - `npm run host` — Build bundle and launch PSP-style Ad Hoc LAN Host server on port `4173` (serves static app + WebSocket sync + `/api/info` QR discovery)
 - `npm run build` — Strict TypeScript check (`tsc`) + production Vite bundle
@@ -98,7 +103,8 @@ Click **Ad Hoc** in the top status bar to collaborate offline without reaching t
 ---
 
 ## Measured Results & Honest Limitations
-- **Vitest CRDT & Ad Hoc suites (`npm test`)**: 10/10 tests passing (`tests/sync.test.ts` 6/6 + `tests/adhoc.test.ts` 4/4 over paired in-memory `Transport` links), including 5 peers × 200 objects (1,000 total objects) with concurrent offline edits converging in **213.64 ms** (latest run).
+- **Vitest unit, property & security suites (`npm run test:coverage`)**: `8` test files, `38/38` tests passing — **95.54% Statements / 87.82% Branches / 97.07% Functions / 98.01% Lines** across the headless core & server relay/security scope (`src/doc/**`, `src/constants.ts`, `src/render/culling.ts`, `src/render/shapes/utils.ts`, `src/tools/{select-math,snapping}.ts`, `src/sync/adhocProvider.ts`, `src/sync/transport/types.ts`, `server/ws-*.ts`). Browser WebGL canvas & DOM panels are verified separately in Playwright.
+- **Playwright E2E & Accessibility (`npm run test:e2e`)**: `4/4` tests passing (`3` `@axe-core/playwright` light/dark/keyboard WCAG scans with `0` violations + `1` two-client offline concurrent edit on same note & same box with reconnect hash convergence & per-user `Ctrl+Z` undo).
 - **Headless browser benchmarks**: `10.7 / 10.9 / 11.2` avg FPS at `100 / 500 / 1000` objects pre-Figma; `4.9` FPS @500 objects pre-unslop improving to `9.5` avg FPS (`43/501` visible, `1280×800`) vs `11.8` FPS empty 0-object baseline after removing CSS `backdrop-filter` under headless Chrome SwiftShader software WebGL (record headed GPU FPS on demo laptop).
 - **Current scope / known limitations**:
   - PSP Ad Hoc Modes A, B, and C were verified in headless Chrome on Linux (`127.0.0.1` + LAN IP `172.16.130.51:4173`), not yet across two physical phones/laptops over a mobile hotspot; browsers cannot create Wi-Fi networks directly and client-isolated guest Wi-Fi can block Mode B/C.

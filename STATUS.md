@@ -1,10 +1,10 @@
 # STATUS (agents update this after every task)
 
 ## RESUME POINT
-- **Last finished task:** Q4 — Added `vercel.json` CSP & HTTP security headers, hardened `server/ws-core.ts`, `server/ws-security.ts`, `server/index.ts`, and `server/host.ts` (`maxPayload` 1 MB, room regex/length validation, `ALLOWED_ORIGINS` upgrade & CORS checks, per-IP connection cap 30, per-socket 120 msg/s rate limit, room/peer capacity caps, safe malformed-frame close, static path-traversal guard, safe logging), enforced doc/object/stroke/text/image-src caps (`MAX_BOARD_OBJECTS`, `MAX_TEXT_LENGTH`, `MAX_NAME_LENGTH`, `MAX_STROKE_POINTS`, `isSafeImageSrc`), audited `innerHTML` (0 user string interpolations), and added `.github/dependabot.yml` + `SECURITY.md` + updated `.env.example`. Verified `npm audit --omit=dev` -> `0` vulnerabilities.
-- **Task in progress:** Ready for Q5 (Testing: expanded unit/property/WS tests, Vitest coverage thresholds, Playwright 2-client E2E convergence scenario, `.github/workflows/ci.yml`, `TESTING.md`).
-- **Files touched in Q4:** `vercel.json`, `SECURITY.md`, `.github/dependabot.yml`, `.env.example`, `src/constants.ts`, `src/doc/{api,api-hierarchy}.ts`, `src/render/shapes/image.ts`, `src/tools/pen.ts`, `server/{ws-security,ws-core,index,host}.ts`, `STATUS.md`.
-- **Next 3 tasks:** Q5 (Unit/property/WS/E2E tests + Vitest thresholds + CI), Q6 (FPS/bundle regression guard + `npm run verify` + manual checklist).
+- **Last finished task:** Q5 — Expanded headless test suites to 8 files / 38 tests (`tests/doc-api.test.ts`, `tests/property.test.ts` with `fast-check` across 3–5 docs, `tests/ws-relay.test.ts` covering Node WS relay/persistence/origin/room/payload/malformed/rate-limit/capacity security, `tests/tools-math.test.ts`, plus expanded `tests/adhoc.test.ts` and `tests/image.test.ts`), configured Vitest V8 thresholds in `vitest.config.ts` (`90%` S/F/L, `85%` B -> measured `95.54% S / 87.82% B / 97.07% F / 98.01% L` over headless core), added 2-context offline concurrent merge + per-user undo Playwright suite `e2e/scenario.spec.ts` (`4/4` Playwright tests passing), added `.github/workflows/ci.yml` + badge, and updated `TESTING.md` & `README.md`.
+- **Task in progress:** Ready for Q6 (Efficiency regression guard: Vite bundle check & lazy-loading QR/panel if helpful, headless FPS benchmark at `0 / 500 / 1000` objects, full `npm run verify`, final manual-check report).
+- **Files touched in Q5:** `knip.json`, `vitest.config.ts`, `tests/{adhoc,doc-api,image,property,tools-math,ws-relay}.test.ts`, `e2e/scenario.spec.ts`, `.github/workflows/ci.yml`, `TESTING.md`, `README.md`, `STATUS.md`.
+- **Next 3 tasks:** Q6 (FPS/bundle regression guard + `npm run verify` + honest manual device check summary).
 
 ## Task Table
 
@@ -28,6 +28,7 @@
 | Q2 | Antigravity | done | ESLint 0 errors, `tsc` `noUncheckedIndexedAccess` 0 errors, `knip` 0 issues, `jscpd` 2.17%, `madge` 0 cycles, Prettier clean, JSDoc on `src/doc` & `src/sync`, `README.md` Problem->Feature->Test table |
 | Q3 | Antigravity | done | 0 `@axe-core/playwright` violations across light/dark views & panels, landmarks, roving-tabindex toolbar, modal focus trap, live region, ARIA Layers tree, WCAG contrast `>=4.5:1`, `prefers-reduced-motion` |
 | Q4 | Antigravity | done | CSP headers (`vercel.json`), WS server `maxPayload`/origin/room/IP/rate limits, malformed frame guard, doc/stroke/text/image caps, `dependabot.yml`, `SECURITY.md`, `0` audit vulns |
+| Q5 | Antigravity | done | `8` Vitest files / `38` tests (`95.54% S / 87.82% B / 97.07% F / 98.01% L` headless core), `fast-check` 3–5 peer property test, WS relay/security suite, Playwright 2-client offline merge + undo E2E, `.github/workflows/ci.yml`, `TESTING.md` |
 
 ## Measured results (fill with real numbers only)
 - FPS @100 / 500 / 1000 objects (pre-Figma O8): `10.7` / `10.9` / `11.2` avg FPS while panning continuously in headless Chrome (empty 0-obj baseline: `11.1` FPS; culled visible `48/100`, `42/500`, `48/1000`).

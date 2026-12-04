@@ -1,0 +1,209 @@
+import { expect, test, type Page } from '@playwright/test';
+
+async function enterRoomAndSetName(page: Page, room: string, name: string): Promise<void> {
+  await page.goto(`/?room=${encodeURIComponent(room)}`);
+  await page.waitForFunction(() => Boolean(window.__syncforge?.scene && window.__syncforge?.sync));
+  const nameInput = page.locator('.sf-modal-card input.sf-modal-input').first();
+  if (await nameInput.isVisible()) {
+    await nameInput.fill(name);
+    await page.locator('.sf-modal-card button[type="submit"]').first().click();
+  }
+  await page.waitForFunction(() => window.__syncforge?.sync.getStatus() === 'online');
+}
+
+test('two-client offline concurrent edit on same note & same box converges and preserves per-user undo', async ({
+  browser,
+}) => {
+  const room = `e2e-merge-${Date.now()}`;
+  const ctxA = await browser.newContext({ viewport: { width: 1280, height: 800 } });
+  const ctxB = await browser.newContext({ viewport: { width: 1280, height: 800 } });
+  const pageA = await ctxA.newPage();
+  const pageB = await ctxB.newPage();
+
+  try {
+    await Promise.all([
+      enterRoomAndSetName(pageA, room, 'Alice'),
+      enterRoomAndSetName(pageB, room, 'Bob'),
+    ]);
+
+    // 1. Alice creates a sticky note via toolbar + canvas click, and types seed text
+    await pageA.click('[data-tool="note"]');
+    await pageA.mouse.click(420, 280);
+    const noteEditorA = pageA.locator('.sf-note-editor');
+    await expect(noteEditorA).toBeVisible();
+    await noteEditorA.fill('Shared:');
+    await pageA.keyboard.press('Escape');
+
+    // 2. Alice draws a rectangle via toolbar + canvas drag
+    await pageA.click('[data-tool="rect"]');
+    await pageA.mouse.move(700, 250);
+    await pageA.mouse.down();
+    await pageA.mouse.move(820, 350, { steps: 6 });
+    await pageA.mouse.up();
+
+    // 3. Assert Bob mirrors both items with matching doc hash
+    await expect(pageA.locator('[data-role="count"]')).toHaveText('2 items');
+    await expect(pageB.locator('[data-role="count"]')).toHaveText('2 items');
+
+    await expect
+      .poll(async () => ({
+        a: await pageA.evaluate(() => window.__syncforge?.proofPanel.getHash()),
+        b: await pageB.evaluate(() => window.__syncforge?.proofPanel.getHash()),
+      }))
+      .toEqual({
+        a: await pageA.evaluate(() => window.__syncforge?.proofPanel.getHash()),
+        b: await pageA.evaluate(() => window.__syncforge?.proofPanel.getHash()),
+      });
+    const syncedHashBeforeOffline = await pageA.evaluate(() =>
+      window.__syncforge?.proofPanel.getHash()
+    );
+    expect(await pageB.evaluate(() => window.__syncforge?.proofPanel.getHash())).toBe(
+      syncedHashBeforeOffline
+    );
+
+    // Record shared object IDs and baseline box X before offline divergence
+    const baseline = await pageA.evaluate(() => {
+      const api = window.__syncforge!;
+      let noteId = '';
+      let rectId = '';
+      let rectX = 0;
+      for (const [id, map] of api.objects.entries()) {
+        if (map.get('type') === 'note') noteId = id;
+        if (map.get('type') === 'rect') {
+          rectId = id;
+          rectX = Number(map.get('x'));
+        }
+      }
+      return { noteId, rectId, rectX };
+    });
+    expect(baseline.noteId).toBeTruthy();
+    expect(baseline.rectId).toBeTruthy();
+
+    // 4. Take BOTH clients offline via UI toggle
+    await pageA.click('[data-role="offline-toggle"]');
+    await pageB.click('[data-role="offline-toggle"]');
+    await expect(pageA.locator('[data-role="offline-toggle"]')).toHaveText('Go online');
+    await expect(pageB.locator('[data-role="offline-toggle"]')).toHaveText('Go online');
+
+    // 5a. Alice (offline): edit SAME note text, then isolate undo step and move SAME box X -> 520
+    await pageA.evaluate((id) => window.__syncforge?.noteEditor.open(id), baseline.noteId);
+    await expect(noteEditorA).toBeVisible();
+    await noteEditorA.focus();
+    await pageA.keyboard.press('End');
+    await pageA.keyboard.type(' Alice');
+    await pageA.keyboard.press('Escape');
+
+    await pageA.evaluate((id) => {
+      window.__syncforge?.undo.stopCapturing();
+      window.__syncforge?.tools.setSelectedIds([id]);
+    }, baseline.rectId);
+    const xInputA = pageA.locator('[data-field="x"]');
+    await expect(xInputA).toBeVisible();
+    await xInputA.fill('520');
+    await xInputA.press('Tab');
+
+    // 5b. Bob (offline): edit SAME note text AND resize SAME box W -> 280
+    await pageB.evaluate((id) => window.__syncforge?.noteEditor.open(id), baseline.noteId);
+    const noteEditorB = pageB.locator('.sf-note-editor');
+    await expect(noteEditorB).toBeVisible();
+    await noteEditorB.focus();
+    await pageB.keyboard.press('End');
+    await pageB.keyboard.type(' Bob');
+    await pageB.keyboard.press('Escape');
+
+    await pageB.evaluate((id) => {
+      window.__syncforge?.undo.stopCapturing();
+      window.__syncforge?.tools.setSelectedIds([id]);
+    }, baseline.rectId);
+    const wInputB = pageB.locator('[data-field="w"]');
+    await expect(wInputB).toBeVisible();
+    await wInputB.fill('280');
+    await wInputB.press('Tab');
+
+    // Confirm offline changes did NOT leak while disconnected
+    const offlineHashes = await Promise.all([
+      pageA.evaluate(() => window.__syncforge?.proofPanel.getHash()),
+      pageB.evaluate(() => window.__syncforge?.proofPanel.getHash()),
+    ]);
+    expect(offlineHashes[0]).not.toBe(offlineHashes[1]);
+
+    // 6. Reconnect both via UI toggle and verify deterministic CRDT convergence
+    await pageA.click('[data-role="offline-toggle"]');
+    await pageB.click('[data-role="offline-toggle"]');
+    await pageA.waitForFunction(() => window.__syncforge?.sync.getStatus() === 'online');
+    await pageB.waitForFunction(() => window.__syncforge?.sync.getStatus() === 'online');
+
+    await expect
+      .poll(async () => {
+        const hashA = await pageA.evaluate(() => window.__syncforge?.proofPanel.getHash());
+        const hashB = await pageB.evaluate(() => window.__syncforge?.proofPanel.getHash());
+        return hashA === hashB ? hashA : `mismatch:${hashA}:${hashB}`;
+      })
+      .not.toContain('mismatch:');
+
+    const mergedStateA = await pageA.evaluate(
+      ({ noteId, rectId }) => {
+        const api = window.__syncforge!;
+        const noteText = api.objects.get(noteId)?.get('text')?.toString() ?? '';
+        const rectMap = api.objects.get(rectId);
+        return {
+          noteText,
+          x: Number(rectMap?.get('x')),
+          w: Number(rectMap?.get('w')),
+        };
+      },
+      { noteId: baseline.noteId, rectId: baseline.rectId }
+    );
+    expect(mergedStateA.noteText).toContain('Shared:');
+    expect(mergedStateA.noteText).toContain('Alice');
+    expect(mergedStateA.noteText).toContain('Bob');
+    expect(mergedStateA.x).toBe(520);
+    expect(mergedStateA.w).toBe(280);
+
+    // 7. Per-user Undo: Alice focuses workspace & triggers Undo (reverts only her last step: rect x -> baseline.rectX)
+    await pageA.bringToFront();
+    await pageA.evaluate(() => {
+      if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
+    });
+    const beforeUndo = await pageA.evaluate((ids) => {
+      const api = window.__syncforge!;
+      return {
+        stackLen: api.undo.manager.undoStack.length,
+        x: api.objects.get(ids.rectId)?.get('x'),
+        note: api.objects.get(ids.noteId)?.get('text')?.toString(),
+      };
+    }, baseline);
+    await expect(pageA.locator('[data-action="undo"]')).toBeEnabled();
+    await pageA.keyboard.press('Control+z');
+    const afterKeyUndo = await pageA.evaluate((ids) => {
+      const api = window.__syncforge!;
+      return {
+        stackLen: api.undo.manager.undoStack.length,
+        x: api.objects.get(ids.rectId)?.get('x'),
+        note: api.objects.get(ids.noteId)?.get('text')?.toString(),
+      };
+    }, baseline);
+    expect(afterKeyUndo, JSON.stringify({ beforeUndo, afterKeyUndo })).toMatchObject({
+      stackLen: beforeUndo.stackLen - 1,
+    });
+
+    await expect
+      .poll(async () => {
+        const bState = await pageB.evaluate((rectId) => {
+          const m = window.__syncforge!.objects.get(rectId);
+          return { x: Number(m?.get('x')), w: Number(m?.get('w')) };
+        }, baseline.rectId);
+        const hA = await pageA.evaluate(() => window.__syncforge?.proofPanel.getHash());
+        const hB = await pageB.evaluate(() => window.__syncforge?.proofPanel.getHash());
+        return {
+          synced: hA === hB,
+          x: bState.x,
+          w: bState.w,
+        };
+      })
+      .toEqual({ synced: true, x: baseline.rectX, w: 280 });
+  } finally {
+    await ctxA.close();
+    await ctxB.close();
+  }
+});
