@@ -1,11 +1,11 @@
 # STATUS (agents update this after every task)
 
 ## RESUME POINT
-- **Last finished task:** H2 — Mode A (`src/sync/transport/broadcast.ts`: BroadcastChannel multi-tab transport with per-tab virtual peers and automatic SyncStep1/2 + awareness). Verified in two Chrome tabs with Cloud WS offline (`Ad Hoc (1 peer)`, matching hashes, per-user undo).
-- **Task in progress:** H3 — Mode B (`server/host.ts` + `npm run host`: serves `dist/` statically + `y-websocket` on LAN IP, exposes `/api/info` with detected LAN IPs & URLs).
-- **Files touched in Ad Hoc Mode:** `package.json`, `package-lock.json`, `src/sync/transport/types.ts`, `src/sync/transport/websocket.ts`, `src/sync/transport/broadcast.ts`, `src/sync/adhocProvider.ts`, `src/ui/status-bar.ts`, `src/style.css`, `src/main.ts`, `STATUS.md`.
+- **Last finished task:** H3 — Implemented Mode B `npm run host` (`server/host.ts` + shared `server/ws-core.ts`), serving `dist/` statically + WebSocket sync on port `4173` and exposing `/api/info` with detected LAN IPs (`172.16.130.51`).
+- **Task in progress:** H4 — Ad Hoc Panel UI (`src/ui/adhocPanel.ts`: Host / Join / Same-device tabs, QR code + LAN URL, peer list, PSP-style "Ad Hoc Mode" badge, clear network error messages, auto-connect when opened from `npm run host`).
+- **Files touched in Ad Hoc Mode:** `package.json`, `package-lock.json`, `server/ws-core.ts`, `server/index.ts`, `server/host.ts`, `src/sync/transport/types.ts`, `src/sync/transport/websocket.ts`, `src/sync/transport/broadcast.ts`, `src/sync/adhocProvider.ts`, `src/ui/status-bar.ts`, `src/style.css`, `src/main.ts`, `STATUS.md`.
 - **Known bugs:** None observed.
-- **Next 3 tasks:** H3 (`npm run host` server), H4 (`src/ui/adhocPanel.ts` UI + QR code), H5 (Mode C WebRTC manual signaling).
+- **Next 3 tasks:** H4 (`src/ui/adhocPanel.ts`), H5 (Mode C `src/sync/transport/webrtc.ts`), H6 (Vitest Ad Hoc suite + `ADHOC_MODE.md` checklist + `README.md`).
 
 ## Task Table
 

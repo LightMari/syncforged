@@ -6,6 +6,7 @@
   "scripts": {
     "dev": "vite --host --port 5173",
     "server": "tsx server/index.ts",
+    "host": "npm run build && tsx server/host.ts",
     "dev:all": "concurrently \"npm run server\" \"npm run dev\"",
     "test": "vitest run",
     "build": "tsc && vite build",
