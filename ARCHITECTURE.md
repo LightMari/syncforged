@@ -38,18 +38,31 @@ doc.getMap('meta')      // board title etc.
 Each object `Y.Map` has fields (set **per-field**, never replace the whole map, so concurrent edits to different fields both survive):
 ```
 id: string
-type: 'note' | 'rect' | 'ellipse' | 'arrow' | 'stroke'
-x, y, w, h: number
-rotation?: number
-color: string
-text?: Y.Text                  // notes: concurrent text merges character-wise
-// arrow:
+type: 'note' | 'rect' | 'ellipse' | 'arrow' | 'stroke' | 'frame' | 'text' | 'group' | 'line'
+name?: string
+x, y, w, h: number             // world coordinates
+rotation?: number              // degrees around center
+color: string                  // base/legacy color fallback
+fill?: string                  // hex or 'none'
+stroke?: string                // hex or 'none'
+strokeWidth?: number
+radius?: number                // corner radius (rect/frame/note)
+opacity?: number               // 0..1
+locked?: boolean
+visible?: boolean
+parentId?: string | null       // frame/group membership
+fontSize?: number
+fontWeight?: string
+textAlign?: 'left' | 'center' | 'right'
+clipContent?: boolean          // frames
+text?: Y.Text                  // notes & text objects: concurrent text merges character-wise
+// arrow / line:
 fromId?: string, toId?: string, x2?: number, y2?: number
 // stroke:
-points: Y.Array<number>        // flat [x0,y0,x1,y1,...], committed on pointerup
+points: Y.Array<number>        // flat [dx0,dy0,dx1,dy1,...] relative to (x,y), committed on pointerup
 createdBy: string
 ```
-Rules: deletes remove the key from `objects` (and from `order`). Renderer must tolerate arrows whose target was deleted (fall back to x2,y2).
+Rules: deletes remove the key from `objects` (and from `order`). Renderer must tolerate arrows whose target was deleted (fall back to x2,y2) and missing `parentId` targets (treat object as top-level).
 
 ## Per-user undo
 ```ts

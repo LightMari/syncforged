@@ -52,55 +52,52 @@ export function resolveArrowEndpoints(
   return { x1: start.x, y1: start.y, x2: end.x, y2: end.y };
 }
 
-export function createArrowView(): ShapeView {
+export function createArrowView(withArrowHead = true): ShapeView {
   const container = new Container();
   const gfx = new Graphics();
   container.addChild(gfx);
 
-  let prevX1 = Number.NaN;
-  let prevY1 = Number.NaN;
-  let prevX2 = Number.NaN;
-  let prevY2 = Number.NaN;
-  let prevColor = '';
+  let prevKey = '';
 
   return {
     container,
     update(snap: CanvasObjectSnapshot, resolveEndpoint?: EndpointResolver) {
+      container.alpha = snap.opacity;
+
       const { x1, y1, x2, y2 } = resolveArrowEndpoints(snap, resolveEndpoint);
-      if (
-        x1 === prevX1 &&
-        y1 === prevY1 &&
-        x2 === prevX2 &&
-        y2 === prevY2 &&
-        snap.color === prevColor
-      ) {
-        return;
-      }
+      const strokeHex = snap.hasExplicitStroke ? snap.stroke : snap.color;
+      const strokeW = Math.max(1, snap.strokeWidth || 3);
+      const key = `${x1}|${y1}|${x2}|${y2}|${strokeHex}|${strokeW}|${withArrowHead}`;
 
-      prevX1 = x1;
-      prevY1 = y1;
-      prevX2 = x2;
-      prevY2 = y2;
-      prevColor = snap.color;
+      if (key === prevKey) return;
+      prevKey = key;
 
-      const color = parseHexColor(snap.color, 0xf3f5f8);
+      const color = parseHexColor(strokeHex === 'none' ? snap.color : strokeHex, 0xf3f5f8);
       gfx.clear();
 
       const dx = x2 - x1;
       const dy = y2 - y1;
       const len = Math.hypot(dx, dy);
-      const headLen = Math.min(16, Math.max(8, len * 0.35));
+
+      if (!withArrowHead) {
+        gfx
+          .moveTo(x1, y1)
+          .lineTo(x2, y2)
+          .stroke({ color, width: strokeW, cap: 'round', join: 'round' });
+        return;
+      }
+
+      const headLen = Math.min(18, Math.max(8, len * 0.35, strokeW * 3.5));
       const angle = Math.atan2(dy, dx);
       const spread = Math.PI / 6.5;
 
-      // Shorten line slightly so it meets the arrowhead cleanly
       const lineEndX = len > headLen ? x2 - Math.cos(angle) * (headLen * 0.65) : x2;
       const lineEndY = len > headLen ? y2 - Math.sin(angle) * (headLen * 0.65) : y2;
 
       gfx
         .moveTo(x1, y1)
         .lineTo(lineEndX, lineEndY)
-        .stroke({ color, width: 3, cap: 'round', join: 'round' });
+        .stroke({ color, width: strokeW, cap: 'round', join: 'round' });
 
       if (len >= 4) {
         const ax1 = x2 - headLen * Math.cos(angle - spread);
@@ -108,9 +105,7 @@ export function createArrowView(): ShapeView {
         const ax2 = x2 - headLen * Math.cos(angle + spread);
         const ay2 = y2 - headLen * Math.sin(angle + spread);
 
-        gfx
-          .poly([x2, y2, ax1, ay1, ax2, ay2], true)
-          .fill({ color, alpha: 1 });
+        gfx.poly([x2, y2, ax1, ay1, ax2, ay2], true).fill({ color, alpha: 1 });
       }
     },
     destroy() {

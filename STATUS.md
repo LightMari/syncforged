@@ -1,11 +1,11 @@
 # STATUS (agents update this after every task)
 
 ## RESUME POINT
-- **Last finished task:** Added Create / Join / Invite Room functionality (`src/ui/room-modal.ts`, `GET /rooms` in `server/index.ts`, interactive Room chip in `src/ui/status-bar.ts`, invite & room switcher actions in `src/ui/user-list.ts`), verified end-to-end in two Chrome windows.
-- **Task in progress:** None — ready for demo prep.
-- **Files touched in last change:** `server/index.ts`, `src/ui/room-modal.ts`, `src/ui/status-bar.ts`, `src/ui/user-list.ts`, `src/style.css`, `src/main.ts`, `STATUS.md`.
+- **Last finished task:** F1 — Extended `src/doc/schema.ts`, `src/doc/api.ts`, `ARCHITECTURE.md`, `src/render/scene.ts`, and `src/render/shapes/*` with Figma fields (`name`, `fill`, `stroke`, `strokeWidth`, `radius`, `opacity`, `rotation` deg, `locked`, `visible`, `parentId`, `fontSize`, `fontWeight`, `textAlign`, `clipContent`) and new types (`frame`, `text`, `group`, `line`) while keeping full backward compatibility and passing 6/6 Vitest tests.
+- **Task in progress:** F2 — Selection upgrade (`multi-select`, `marquee`, `8 resize handles`, `rotation handle`, `keyboard nudge`).
+- **Files touched in Figma features:** `src/doc/schema.ts`, `src/doc/api.ts`, `ARCHITECTURE.md`, `src/render/scene.ts`, `src/render/shapes/*`, `STATUS.md`.
 - **Known bugs:** None observed.
-- **Next tasks:** Optional demo prep only (capture backup screen recording and note headed GPU FPS on the presentation machine).
+- **Next 3 tasks:** F2 (Selection upgrade), F3 (Right Properties panel), F4 (Left Layers panel).
 
 ## Task Table
 

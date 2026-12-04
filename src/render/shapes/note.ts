@@ -17,6 +17,7 @@ export function createNoteView(): ShapeView {
     wordWrap: true,
     wordWrapWidth: 160,
     breakWords: true,
+    align: 'left',
   });
   const label = new Text({ text: '', style });
   label.position.set(PADDING, PADDING + 4);
@@ -24,44 +25,55 @@ export function createNoteView(): ShapeView {
   container.addChild(card);
   container.addChild(label);
 
-  let prevW = -1;
-  let prevH = -1;
-  let prevColor = '';
+  let prevKey = '';
   let prevText: string | undefined;
   let isEditing = false;
 
   return {
     container,
     update(snap: CanvasObjectSnapshot) {
-      container.position.set(snap.x, snap.y);
-      container.rotation = snap.rotation;
-
       const w = Math.max(40, snap.w);
       const h = Math.max(40, snap.h);
 
-      if (w !== prevW || h !== prevH || snap.color !== prevColor) {
-        prevW = w;
-        prevH = h;
-        prevColor = snap.color;
+      container.pivot.set(w / 2, h / 2);
+      container.position.set(snap.x + w / 2, snap.y + h / 2);
+      container.rotation = (snap.rotation * Math.PI) / 180;
+      container.alpha = snap.opacity;
 
-        const fill = parseHexColor(snap.color, 0xffd34a);
-        const ink = getContrastInk(snap.color);
+      const fillHex = snap.hasExplicitFill ? snap.fill : snap.color;
+      const strokeHex = snap.hasExplicitStroke ? snap.stroke : 'none';
+      const styleKey = `${w}|${h}|${fillHex}|${strokeHex}|${snap.strokeWidth}|${snap.radius}|${snap.fontSize}|${snap.fontWeight}|${snap.textAlign}`;
+
+      if (styleKey !== prevKey) {
+        prevKey = styleKey;
+        const fill = fillHex === 'none' ? 0xffd34a : parseHexColor(fillHex, 0xffd34a);
+        const ink = getContrastInk(fillHex === 'none' ? '#FFD34A' : fillHex);
+        const r = Math.min(snap.radius, Math.min(w, h) / 2);
 
         card.clear();
-        // Drop shadow for depth on projector
-        card.roundRect(2, 5, w, h, 10).fill({ color: 0x000000, alpha: 0.34 });
-        // Sticky note body
-        card
-          .roundRect(0, 0, w, h, 10)
-          .fill({ color: fill, alpha: 1 })
-          .stroke({ color: 0x000000, width: 1.5, alpha: 0.2 });
-        // Subtle top strip
-        card.roundRect(0, 0, w, Math.min(HEADER_HEIGHT, h), 10).fill({
+        card.roundRect(2, 5, w, h, r).fill({ color: 0x000000, alpha: 0.34 });
+        card.roundRect(0, 0, w, h, r).fill({ color: fill, alpha: 1 });
+
+        if (strokeHex !== 'none' && snap.strokeWidth > 0) {
+          card.stroke({
+            color: parseHexColor(strokeHex, 0x111318),
+            width: snap.strokeWidth,
+            alpha: 0.95,
+          });
+        } else {
+          card.stroke({ color: 0x000000, width: 1.5, alpha: 0.2 });
+        }
+
+        card.roundRect(0, 0, w, Math.min(HEADER_HEIGHT, h), r).fill({
           color: 0x000000,
           alpha: 0.08,
         });
 
         label.style.fill = ink;
+        label.style.fontSize = snap.fontSize;
+        label.style.lineHeight = Math.round(snap.fontSize * 1.4);
+        label.style.fontWeight = snap.fontWeight as TextStyle['fontWeight'];
+        label.style.align = snap.textAlign;
         label.style.wordWrapWidth = Math.max(24, w - PADDING * 2);
       }
 
