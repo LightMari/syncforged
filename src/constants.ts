@@ -17,7 +17,12 @@ export const MAX_IMAGE_BYTES = 10 * 1024 * 1024;
 export const DEFAULT_MAX_INITIAL_IMAGE_DIM = 480;
 export const MIN_IMAGE_DIM = 24;
 
+export const MAX_TEXT_LENGTH = 20_000;
+export const MAX_NAME_LENGTH = 64;
 export const MAX_DISPLAY_NAME_LENGTH = 24;
+export const MAX_STROKE_POINTS = 10_000;
+export const MAX_BOARD_OBJECTS = 5_000;
+export const MAX_WS_PAYLOAD_BYTES = 1024 * 1024;
 
 export const UNDO_CAPTURE_TIMEOUT_MS = 500;
 export const TOAST_DURATION_MS = 4_500;

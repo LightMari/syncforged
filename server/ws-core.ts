@@ -7,11 +7,17 @@ import * as syncProtocol from 'y-protocols/sync';
 import * as awarenessProtocol from 'y-protocols/awareness';
 import * as encoding from 'lib0/encoding';
 import * as decoding from 'lib0/decoding';
+import { MAX_WS_PAYLOAD_BYTES } from '../src/constants.js';
+import { createMessageRateLimiter, extractClientIp, parseRoomNameFromUrl } from './ws-security.js';
 
 const MESSAGE_SYNC = 0;
 const MESSAGE_AWARENESS = 1;
 const MESSAGE_QUERY_AWARENESS = 3;
 const PERSIST_DEBOUNCE_MS = 500;
+const DEFAULT_MAX_ROOMS = 200;
+const DEFAULT_MAX_PEERS_PER_ROOM = 50;
+const DEFAULT_MAX_CONNS_PER_IP = 30;
+const DEFAULT_MAX_MSGS_PER_SEC = 120;
 
 interface RoomState {
   name: string;
@@ -19,6 +25,15 @@ interface RoomState {
   awareness: awarenessProtocol.Awareness;
   conns: Map<WebSocket, Set<number>>;
   persistTimer?: ReturnType<typeof setTimeout>;
+}
+
+/** Configurable abuse-protection limits passed to `createRoomHub`. */
+export interface RoomHubOptions {
+  maxRooms?: number;
+  maxPeersPerRoom?: number;
+  maxConnsPerIp?: number;
+  maxMsgsPerSec?: number;
+  maxPayloadBytes?: number;
 }
 
 /** Room hub interface returned by `createRoomHub`. */
@@ -59,7 +74,6 @@ function sendInitialSync(room: RoomState, conn: WebSocket): void {
 
   const awarenessStates = room.awareness.getStates();
   if (awarenessStates.size === 0) return;
-
   const awEncoder = encoding.createEncoder();
   encoding.writeVarUint(awEncoder, MESSAGE_AWARENESS);
   encoding.writeVarUint8Array(
@@ -70,6 +84,7 @@ function sendInitialSync(room: RoomState, conn: WebSocket): void {
 }
 
 function handleIncomingMessage(room: RoomState, conn: WebSocket, buf: Uint8Array): void {
+  if (buf.byteLength === 0) return;
   const decoder = decoding.createDecoder(buf);
   const encoder = encoding.createEncoder();
   const messageType = decoding.readVarUint(decoder);
@@ -77,12 +92,9 @@ function handleIncomingMessage(room: RoomState, conn: WebSocket, buf: Uint8Array
   if (messageType === MESSAGE_SYNC) {
     encoding.writeVarUint(encoder, MESSAGE_SYNC);
     syncProtocol.readSyncMessage(decoder, encoder, room.doc, conn);
-    if (encoding.length(encoder) > 1) {
-      sendBinary(conn, encoding.toUint8Array(encoder));
-    }
+    if (encoding.length(encoder) > 1) sendBinary(conn, encoding.toUint8Array(encoder));
     return;
   }
-
   if (messageType === MESSAGE_AWARENESS) {
     awarenessProtocol.applyAwarenessUpdate(
       room.awareness,
@@ -91,7 +103,6 @@ function handleIncomingMessage(room: RoomState, conn: WebSocket, buf: Uint8Array
     );
     return;
   }
-
   if (messageType === MESSAGE_QUERY_AWARENESS) {
     const states = Array.from(room.awareness.getStates().keys());
     if (states.length === 0) return;
@@ -128,8 +139,8 @@ function scheduleRoomPersist(persistenceDir: string, room: RoomState): void {
     room.persistTimer = undefined;
     try {
       flushRoomToDisk(persistenceDir, room);
-    } catch (err) {
-      console.error(`[server] Failed to persist room "${room.name}":`, err);
+    } catch {
+      console.error(`[server] Persistence write failed for room "${room.name}"`);
     }
   }, PERSIST_DEBOUNCE_MS);
 }
@@ -141,8 +152,8 @@ function loadPersistedRoom(persistenceDir: string, doc: Y.Doc, roomName: string)
   try {
     const data = fs.readFileSync(file);
     if (data.byteLength > 0) Y.applyUpdate(doc, new Uint8Array(data));
-  } catch (err) {
-    console.error(`[server] Failed to load persisted room "${roomName}":`, err);
+  } catch {
+    console.error(`[server] Failed to load persisted state for room "${roomName}"`);
   }
 }
 
@@ -180,19 +191,75 @@ function attachRoomListeners(room: RoomState, persistenceDir: string): void {
   );
 }
 
-/** Creates an in-memory + optionally disk-persisted Yjs room hub for WebSocket clients. */
-export function createRoomHub(persistenceDir = ''): RoomHub {
-  const rooms = new Map<string, RoomState>();
+function evictIdleRoomIfNeeded(rooms: Map<string, RoomState>, maxRooms: number): boolean {
+  if (rooms.size < maxRooms) return true;
+  for (const [name, room] of rooms.entries()) {
+    if (room.conns.size > 0) continue;
+    clearPersistTimer(room);
+    room.awareness.destroy();
+    room.doc.destroy();
+    rooms.delete(name);
+    return true;
+  }
+  return false;
+}
 
-  function getOrCreateRoom(roomName: string): RoomState {
+function bindSocketEvents(opts: {
+  conn: WebSocket;
+  room: RoomState;
+  ip: string;
+  ipCounts: Map<string, number>;
+  maxMsgs: number;
+  maxBytes: number;
+  persistenceDir: string;
+}): void {
+  const { conn, room, ip, ipCounts, maxMsgs, maxBytes, persistenceDir } = opts;
+  const allowMsg = createMessageRateLimiter(maxMsgs);
+  conn.on('message', (data: Buffer | ArrayBuffer | Buffer[]) => {
+    const buf = toUint8Array(data);
+    if (buf.byteLength > maxBytes) return conn.close(1009, 'Payload too large');
+    if (!allowMsg()) return conn.close(1008, 'Rate limit exceeded');
+    try {
+      handleIncomingMessage(room, conn, buf);
+    } catch {
+      conn.close(1003, 'Malformed frame');
+    }
+  });
+  conn.on('close', () => {
+    const nextIpCount = (ipCounts.get(ip) ?? 1) - 1;
+    if (nextIpCount <= 0) ipCounts.delete(ip);
+    else ipCounts.set(ip, nextIpCount);
+    const controlledIds = room.conns.get(conn);
+    room.conns.delete(conn);
+    if (controlledIds && controlledIds.size > 0) {
+      awarenessProtocol.removeAwarenessStates(room.awareness, Array.from(controlledIds), null);
+    }
+    if (room.conns.size === 0 && persistenceDir) {
+      clearPersistTimer(room);
+      flushRoomToDisk(persistenceDir, room);
+    }
+  });
+}
+
+/** Creates an in-memory + optionally disk-persisted Yjs room hub with abuse limits. */
+export function createRoomHub(persistenceDir = '', options: RoomHubOptions = {}): RoomHub {
+  const maxRooms = options.maxRooms ?? DEFAULT_MAX_ROOMS;
+  const maxPeers = options.maxPeersPerRoom ?? DEFAULT_MAX_PEERS_PER_ROOM;
+  const maxPerIp = options.maxConnsPerIp ?? DEFAULT_MAX_CONNS_PER_IP;
+  const maxMsgs = options.maxMsgsPerSec ?? DEFAULT_MAX_MSGS_PER_SEC;
+  const maxBytes = options.maxPayloadBytes ?? MAX_WS_PAYLOAD_BYTES;
+
+  const rooms = new Map<string, RoomState>();
+  const ipCounts = new Map<string, number>();
+
+  function getOrCreateRoom(roomName: string): RoomState | null {
     const existing = rooms.get(roomName);
     if (existing) return existing;
-
+    if (!evictIdleRoomIfNeeded(rooms, maxRooms)) return null;
     const doc = new Y.Doc();
     const awareness = new awarenessProtocol.Awareness(doc);
     awareness.setLocalState(null);
     loadPersistedRoom(persistenceDir, doc, roomName);
-
     const room: RoomState = { name: roomName, doc, awareness, conns: new Map() };
     attachRoomListeners(room, persistenceDir);
     rooms.set(roomName, room);
@@ -200,44 +267,33 @@ export function createRoomHub(persistenceDir = ''): RoomHub {
   }
 
   function setupWSConnection(conn: WebSocket, req: http.IncomingMessage): void {
-    const rawUrl = req.url ?? '/';
-    const roomName =
-      decodeURIComponent((rawUrl.split('?')[0] ?? '/').replace(/^\/+/, '')) || 'demo';
+    const roomName = parseRoomNameFromUrl(req.url ?? '/');
+    if (!roomName) return conn.close(1008, 'Invalid room name');
+    const ip = extractClientIp(req);
+    const ipConnCount = ipCounts.get(ip) ?? 0;
+    if (ipConnCount >= maxPerIp) return conn.close(1008, 'Too many connections');
     const room = getOrCreateRoom(roomName);
+    if (!room) return conn.close(1013, 'Server room capacity reached');
+    if (room.conns.size >= maxPeers) return conn.close(1013, 'Room peer capacity reached');
+
+    ipCounts.set(ip, ipConnCount + 1);
     room.conns.set(conn, new Set<number>());
-
-    conn.on('message', (data: Buffer | ArrayBuffer | Buffer[]) => {
-      handleIncomingMessage(room, conn, toUint8Array(data));
-    });
-
-    conn.on('close', () => {
-      const controlledIds = room.conns.get(conn);
-      room.conns.delete(conn);
-      if (controlledIds && controlledIds.size > 0) {
-        awarenessProtocol.removeAwarenessStates(room.awareness, Array.from(controlledIds), null);
-      }
-      if (room.conns.size === 0 && persistenceDir) {
-        clearPersistTimer(room);
-        flushRoomToDisk(persistenceDir, room);
-      }
-    });
-
+    bindSocketEvents({ conn, room, ip, ipCounts, maxMsgs, maxBytes, persistenceDir });
     sendInitialSync(room, conn);
   }
 
-  function getActiveRooms(): Array<{ name: string; users: number }> {
-    return Array.from(rooms.values())
-      .filter((r) => r.conns.size > 0)
-      .map((r) => ({ name: r.name, users: r.conns.size }))
-      .sort((a, b) => b.users - a.users || a.name.localeCompare(b.name));
-  }
-
-  function flushAll(): void {
-    for (const room of rooms.values()) {
-      clearPersistTimer(room);
-      flushRoomToDisk(persistenceDir, room);
-    }
-  }
-
-  return { setupWSConnection, getActiveRooms, flushAll };
+  return {
+    setupWSConnection,
+    getActiveRooms: () =>
+      Array.from(rooms.values())
+        .filter((r) => r.conns.size > 0)
+        .map((r) => ({ name: r.name, users: r.conns.size }))
+        .sort((a, b) => b.users - a.users || a.name.localeCompare(b.name)),
+    flushAll: () => {
+      for (const room of rooms.values()) {
+        clearPersistTimer(room);
+        flushRoomToDisk(persistenceDir, room);
+      }
+    },
+  };
 }

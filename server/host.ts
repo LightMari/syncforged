@@ -4,8 +4,9 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { WebSocketServer } from 'ws';
-import { DEFAULT_HOST_PORT } from '../src/constants.js';
+import { DEFAULT_HOST_PORT, MAX_WS_PAYLOAD_BYTES } from '../src/constants.js';
 import { createRoomHub } from './ws-core.js';
+import { applyHttpSecurityHeaders, isOriginAllowed } from './ws-security.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const DIST_DIR = path.resolve(__dirname, '../dist');
@@ -70,7 +71,10 @@ function serveDistFile(reqPath: string, res: http.ServerResponse): void {
   }
   const relPath = reqPath === '/' ? 'index.html' : reqPath.replace(/^\/+/, '');
   const resolved = path.resolve(DIST_DIR, relPath);
-  const safePath = resolved.startsWith(DIST_DIR) ? resolved : path.join(DIST_DIR, 'index.html');
+  const safePath =
+    resolved === DIST_DIR || resolved.startsWith(`${DIST_DIR}${path.sep}`)
+      ? resolved
+      : path.join(DIST_DIR, 'index.html');
   const filePath =
     fs.existsSync(safePath) && fs.statSync(safePath).isFile()
       ? safePath
@@ -81,15 +85,21 @@ function serveDistFile(reqPath: string, res: http.ServerResponse): void {
 }
 
 const server = http.createServer((req, res) => {
-  res.setHeader('Access-Control-Allow-Origin', '*');
-  res.setHeader('Access-Control-Allow-Methods', 'GET, OPTIONS');
+  applyHttpSecurityHeaders(req, res, process.env.ALLOWED_ORIGINS);
   if (req.method === 'OPTIONS') {
     res.writeHead(204);
     res.end();
     return;
   }
 
-  const reqPath = decodeURIComponent((req.url ?? '/').split('?')[0] ?? '/');
+  let reqPath: string;
+  try {
+    reqPath = decodeURIComponent((req.url ?? '/').split('?')[0] ?? '/');
+  } catch {
+    res.writeHead(400, { 'Content-Type': 'text/plain; charset=utf-8' });
+    res.end('Bad Request');
+    return;
+  }
   if (reqPath === '/api/info') {
     res.writeHead(200, { 'Content-Type': 'application/json' });
     res.end(JSON.stringify(buildHostInfo()));
@@ -103,10 +113,15 @@ const server = http.createServer((req, res) => {
   serveDistFile(reqPath, res);
 });
 
-const wss = new WebSocketServer({ noServer: true });
+const wss = new WebSocketServer({ noServer: true, maxPayload: MAX_WS_PAYLOAD_BYTES });
 wss.on('connection', hub.setupWSConnection);
 
 server.on('upgrade', (req, socket, head) => {
+  if (!isOriginAllowed(req.headers.origin, process.env.ALLOWED_ORIGINS)) {
+    socket.write('HTTP/1.1 403 Forbidden\r\n\r\n');
+    socket.destroy();
+    return;
+  }
   wss.handleUpgrade(req, socket, head, (ws) => {
     wss.emit('connection', ws, req);
   });

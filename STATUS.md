@@ -1,10 +1,10 @@
 # STATUS (agents update this after every task)
 
 ## RESUME POINT
-- **Last finished task:** Q3 — Fixed all Playwright `@axe-core/playwright` violations (`0` violations across startup popup, active workspace with open Proof + Ad Hoc panels + populated objects in light AND dark modes): added skip link + `<main id="main-content">` landmark wrap in `index.html`, persistent `<h1>` in status bar, valid `<div role="toolbar">` + roving-tabindex Left/Right/Home/End keys, proper ARIA tabs (`role="tab"`, `aria-selected`, `role="tabpanel"`), modal focus trap + Esc + focus restore (`src/ui/modal-a11y.ts`), `role="status"` + polite live announcer (`src/ui/live-region.ts`), accessible `role="tree"` Layers panel keyboard select & Alt+Up/Down reorder, WCAG contrast `>=4.5:1` in light & dark modes, target sizes `>=24px`, form `aria-label`s, and `@media (prefers-reduced-motion: reduce)`.
-- **Task in progress:** Ready for Q4 (Security hardening).
-- **Files touched in Q3:** `index.html`, `src/style.css`, `src/tokens.ts`, `src/main.ts`, `src/ui/{live-region,modal-a11y,toolbar,palette,status-bar,room-modal,name-prompt,properties-dom,properties-panel,layers-panel,layers-tree,adhoc-dom,adhocPanel,empty-hint}.ts`, `e2e/axe.spec.ts`, `STATUS.md`.
-- **Next 3 tasks:** Q4 (Security hardening + CSP + server caps + `SECURITY.md`), Q5 (Vitest coverage thresholds + E2E scenario + `fast-check` + CI), Q6 (FPS/bundle regression guard + final `npm run verify`).
+- **Last finished task:** Q4 — Added `vercel.json` CSP & HTTP security headers, hardened `server/ws-core.ts`, `server/ws-security.ts`, `server/index.ts`, and `server/host.ts` (`maxPayload` 1 MB, room regex/length validation, `ALLOWED_ORIGINS` upgrade & CORS checks, per-IP connection cap 30, per-socket 120 msg/s rate limit, room/peer capacity caps, safe malformed-frame close, static path-traversal guard, safe logging), enforced doc/object/stroke/text/image-src caps (`MAX_BOARD_OBJECTS`, `MAX_TEXT_LENGTH`, `MAX_NAME_LENGTH`, `MAX_STROKE_POINTS`, `isSafeImageSrc`), audited `innerHTML` (0 user string interpolations), and added `.github/dependabot.yml` + `SECURITY.md` + updated `.env.example`. Verified `npm audit --omit=dev` -> `0` vulnerabilities.
+- **Task in progress:** Ready for Q5 (Testing: expanded unit/property/WS tests, Vitest coverage thresholds, Playwright 2-client E2E convergence scenario, `.github/workflows/ci.yml`, `TESTING.md`).
+- **Files touched in Q4:** `vercel.json`, `SECURITY.md`, `.github/dependabot.yml`, `.env.example`, `src/constants.ts`, `src/doc/{api,api-hierarchy}.ts`, `src/render/shapes/image.ts`, `src/tools/pen.ts`, `server/{ws-security,ws-core,index,host}.ts`, `STATUS.md`.
+- **Next 3 tasks:** Q5 (Unit/property/WS/E2E tests + Vitest thresholds + CI), Q6 (FPS/bundle regression guard + `npm run verify` + manual checklist).
 
 ## Task Table
 
@@ -27,6 +27,7 @@
 | Q1 | Antigravity | done | Hardening baseline tooling (`eslint`, `prettier`, `knip`, `jscpd`, `madge`, `@vitest/coverage-v8`, `@playwright/test`, `@axe-core/playwright`, `fast-check`) & baseline measurements recorded |
 | Q2 | Antigravity | done | ESLint 0 errors, `tsc` `noUncheckedIndexedAccess` 0 errors, `knip` 0 issues, `jscpd` 2.17%, `madge` 0 cycles, Prettier clean, JSDoc on `src/doc` & `src/sync`, `README.md` Problem->Feature->Test table |
 | Q3 | Antigravity | done | 0 `@axe-core/playwright` violations across light/dark views & panels, landmarks, roving-tabindex toolbar, modal focus trap, live region, ARIA Layers tree, WCAG contrast `>=4.5:1`, `prefers-reduced-motion` |
+| Q4 | Antigravity | done | CSP headers (`vercel.json`), WS server `maxPayload`/origin/room/IP/rate limits, malformed frame guard, doc/stroke/text/image caps, `dependabot.yml`, `SECURITY.md`, `0` audit vulns |
 
 ## Measured results (fill with real numbers only)
 - FPS @100 / 500 / 1000 objects (pre-Figma O8): `10.7` / `10.9` / `11.2` avg FPS while panning continuously in headless Chrome (empty 0-obj baseline: `11.1` FPS; culled visible `48/100`, `42/500`, `48/1000`).

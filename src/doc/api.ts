@@ -2,7 +2,13 @@
  * High-level Yjs document mutation and query API for canvas objects.
  * Every mutation executes inside `doc.transact(..., localOrigin)` for per-user undo.
  */
-import { DUPLICATE_OFFSET_PX, MIN_OBJECT_SIZE } from '../constants.ts';
+import {
+  DUPLICATE_OFFSET_PX,
+  MAX_BOARD_OBJECTS,
+  MAX_NAME_LENGTH,
+  MAX_TEXT_LENGTH,
+  MIN_OBJECT_SIZE,
+} from '../constants.ts';
 import {
   doc,
   getNoteYText,
@@ -85,7 +91,7 @@ function applyGeometryFields(map: YObjectMap, fields: UpdateObjectFields): void 
 }
 
 function applyStyleFields(map: YObjectMap, fields: UpdateObjectFields): void {
-  if (fields.name !== undefined) map.set('name', fields.name);
+  if (fields.name !== undefined) map.set('name', fields.name.slice(0, MAX_NAME_LENGTH));
   if (fields.color !== undefined) map.set('color', fields.color);
   if (fields.fill !== undefined) map.set('fill', fields.fill);
   if (fields.stroke !== undefined) map.set('stroke', fields.stroke);
@@ -115,6 +121,7 @@ function applyEndpointRef(
 /** Creates a new canvas object in `objects` and appends it to `order`. Returns its ID. */
 export function createObject(input: CreateObjectInput): string {
   const id = input.id ?? createObjectId();
+  if (objects.size >= MAX_BOARD_OBJECTS) return id;
   doc.transact(() => {
     objects.set(id, writeObjectToMap(id, input));
     order.push([id]);
@@ -331,7 +338,8 @@ export function applyNoteTextDiff(id: string, nextText: string): void {
   const yText = map ? getNoteYText(map) : undefined;
   if (!yText) return;
 
-  const diff = computeTextDiff(yText.toString(), nextText);
+  const clamped = nextText.slice(0, MAX_TEXT_LENGTH);
+  const diff = computeTextDiff(yText.toString(), clamped);
   if (!diff) return;
 
   doc.transact(() => {

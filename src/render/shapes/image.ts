@@ -72,6 +72,12 @@ function attachImageCallbacks(opts: {
   };
 }
 
+function isSafeImageSrc(src: string): boolean {
+  const trimmed = src.trim();
+  if (trimmed.startsWith('data:image/') || trimmed.startsWith('blob:')) return true;
+  return /^https?:\/\//i.test(trimmed);
+}
+
 function createTextureManager(sprite: Sprite, placeholder: Graphics, clipMask: Graphics) {
   let ownedTexture: Texture | null = null;
   let currentSrc = '';
@@ -92,7 +98,7 @@ function createTextureManager(sprite: Sprite, placeholder: Graphics, clipMask: G
     sprite.visible = false;
     placeholder.visible = true;
     dispose();
-    if (!src) return;
+    if (!src || !isSafeImageSrc(src)) return;
     const img = new Image();
     attachImageCallbacks({
       img,

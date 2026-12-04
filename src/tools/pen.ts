@@ -1,4 +1,5 @@
 import { Graphics } from 'pixi.js';
+import { MAX_STROKE_POINTS } from '../constants.ts';
 import { createObject } from '../doc/api.ts';
 import { parseHexColor } from '../render/shapes/utils.ts';
 import type { ToolContext, ToolHandler } from './types.ts';
@@ -75,7 +76,7 @@ export function createPenTool(ctx: ToolContext): ToolHandler {
       redrawStrokePreview(preview, points, ctx.getActiveColor());
     },
     onPointerMove: (_e, wx, wy) => {
-      if (!drawing) return;
+      if (!drawing || points.length >= MAX_STROKE_POINTS) return;
       const lastX = points[points.length - 2] ?? wx;
       const lastY = points[points.length - 1] ?? wy;
       if (Math.hypot(wx - lastX, wy - lastY) < MIN_POINT_DIST) return;

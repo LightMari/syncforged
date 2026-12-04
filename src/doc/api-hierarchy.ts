@@ -2,7 +2,12 @@
  * Shared Y.Doc hierarchy, z-order, and alignment helpers.
  */
 import * as Y from 'yjs';
-import { DEFAULT_GROUP_MIN_SIZE } from '../constants.ts';
+import {
+  DEFAULT_GROUP_MIN_SIZE,
+  MAX_NAME_LENGTH,
+  MAX_STROKE_POINTS,
+  MAX_TEXT_LENGTH,
+} from '../constants.ts';
 import {
   defaultLayerName,
   doc,
@@ -161,19 +166,17 @@ export function sendToBack(id: string): void {
   doc.transact(() => (removeFromOrder(id), order.insert(0, [id])), localOrigin);
 }
 
-/** Moves an object one step forward in z-order. */
+/** Moves an object one step forward or backward in z-order. */
 export function bringForward(id: string): void {
   if (!objects.has(id)) return;
-  const arr = getOrderedObjectIds();
-  const idx = arr.indexOf(id);
-  if (idx !== -1 && idx < arr.length - 1) reorderObject(id, idx + 1);
+  const idx = getOrderedObjectIds().indexOf(id);
+  if (idx !== -1 && idx < order.length - 1) reorderObject(id, idx + 1);
 }
 
 /** Moves an object one step backward in z-order. */
 export function sendBackward(id: string): void {
   if (!objects.has(id)) return;
-  const arr = getOrderedObjectIds();
-  const idx = arr.indexOf(id);
+  const idx = getOrderedObjectIds().indexOf(id);
   if (idx > 0) reorderObject(id, idx - 1);
 }
 
@@ -181,12 +184,9 @@ export function sendBackward(id: string): void {
 export function reparentObject(id: string, newParentId: string | null): void {
   const map = objects.get(id);
   if (!map) return;
-  if (newParentId !== null && (!objects.has(newParentId) || wouldCreateCycle(id, newParentId))) {
+  if (newParentId !== null && (!objects.has(newParentId) || wouldCreateCycle(id, newParentId)))
     return;
-  }
-  doc.transact(() => {
-    map.set('parentId', newParentId);
-  }, localOrigin);
+  doc.transact(() => map.set('parentId', newParentId), localOrigin);
 }
 
 function writeOptionalProps(map: YObjectMap, input: CreateObjectInput): void {
@@ -220,12 +220,13 @@ function writeConnectorFields(map: YObjectMap, input: CreateObjectInput): void {
 
 function writeShapeSpecificFields(map: YObjectMap, input: CreateObjectInput): void {
   if (input.type === 'note' || input.type === 'text') {
-    map.set('text', new Y.Text(input.text ?? ''));
+    map.set('text', new Y.Text((input.text ?? '').slice(0, MAX_TEXT_LENGTH)));
   } else if (input.type === 'arrow' || input.type === 'line') {
     writeConnectorFields(map, input);
   } else if (input.type === 'stroke') {
     const yPoints = new Y.Array<number>();
-    if (input.points && input.points.length > 0) yPoints.push(input.points);
+    if (input.points && input.points.length > 0)
+      yPoints.push(input.points.slice(0, MAX_STROKE_POINTS));
     map.set('points', yPoints);
   }
 }
@@ -235,7 +236,7 @@ export function writeObjectToMap(id: string, input: CreateObjectInput): YObjectM
   const map: YObjectMap = new Y.Map<unknown>();
   map.set('id', id);
   map.set('type', input.type);
-  map.set('name', input.name ?? defaultLayerName(input.type));
+  map.set('name', (input.name ?? defaultLayerName(input.type)).slice(0, MAX_NAME_LENGTH));
   map.set('x', input.x);
   map.set('y', input.y);
   map.set('w', input.w);
