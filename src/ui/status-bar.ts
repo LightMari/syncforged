@@ -1,0 +1,145 @@
+import type { CanvasApp } from '../render/app.ts';
+import type { SceneController } from '../render/scene.ts';
+import type { UserNameController } from './name-prompt.ts';
+
+export type ConnectionStatus = 'online' | 'offline' | 'syncing' | 'local';
+
+export interface StatusBarHandle {
+  setConnectionStatus(status: ConnectionStatus): void;
+  setOfflineMode(offline: boolean): void;
+  onToggleOffline(listener: (wantOffline: boolean) => void): () => void;
+  getRoomId(): string;
+  getRightGroupElement(): HTMLElement;
+  destroy(): void;
+}
+
+export function createStatusBar(
+  host: HTMLElement,
+  canvasApp: CanvasApp,
+  scene: SceneController,
+  userController: UserNameController
+): StatusBarHandle {
+  const params = new URLSearchParams(window.location.search);
+  const roomId = params.get('room')?.trim() || 'demo';
+
+  const bar = document.createElement('header');
+  bar.className = 'sf-topbar';
+
+  const leftGroup = document.createElement('div');
+  leftGroup.className = 'sf-pill sf-topbar-left';
+  leftGroup.innerHTML = `
+    <span class="sf-brand">
+      <span class="sf-brand-dot"></span>
+      SyncForge
+    </span>
+    <span class="sf-sep"></span>
+    <span class="sf-room-chip" title="Room ID from ?room=">Room: <strong>${roomId}</strong></span>
+    <span class="sf-sep"></span>
+    <span class="sf-count-chip" data-role="count">0 items</span>
+    <span class="sf-sep"></span>
+    <button type="button" class="sf-zoom-btn" data-role="zoom" title="Reset view to 100%">100%</button>
+  `;
+
+  const rightGroup = document.createElement('div');
+  rightGroup.className = 'sf-pill sf-topbar-right';
+  rightGroup.innerHTML = `
+    <button type="button" class="sf-user-chip" data-role="user" title="Change display name">
+      <span class="sf-user-dot"></span>
+      <span data-role="username"></span>
+    </button>
+    <span class="sf-status-chip is-local" data-role="status">
+      <span class="sf-status-dot"></span>
+      <span data-role="status-label">Local Only</span>
+    </span>
+    <button type="button" class="sf-offline-btn" data-role="offline-toggle" title="Placeholder: wired by sync provider in Step 2">
+      Go offline
+    </button>
+  `;
+
+  bar.appendChild(leftGroup);
+  bar.appendChild(rightGroup);
+  host.appendChild(bar);
+
+  const countEl = leftGroup.querySelector<HTMLElement>('[data-role="count"]')!;
+  const zoomBtn = leftGroup.querySelector<HTMLButtonElement>('[data-role="zoom"]')!;
+  const userBtn = rightGroup.querySelector<HTMLButtonElement>('[data-role="user"]')!;
+  const usernameEl = rightGroup.querySelector<HTMLElement>('[data-role="username"]')!;
+  const statusChip = rightGroup.querySelector<HTMLElement>('[data-role="status"]')!;
+  const statusLabel = rightGroup.querySelector<HTMLElement>('[data-role="status-label"]')!;
+  const offlineBtn = rightGroup.querySelector<HTMLButtonElement>('[data-role="offline-toggle"]')!;
+
+  let isOffline = false;
+  const offlineListeners = new Set<(wantOffline: boolean) => void>();
+
+  function updateCount(): void {
+    const n = scene.getObjectCount();
+    countEl.textContent = `${n} ${n === 1 ? 'item' : 'items'}`;
+  }
+
+  function updateZoom(): void {
+    const pct = Math.round(canvasApp.getCamera().zoom * 100);
+    zoomBtn.textContent = `${pct}%`;
+  }
+
+  function updateUser(name: string): void {
+    usernameEl.textContent = name;
+  }
+
+  function setConnectionStatus(status: ConnectionStatus): void {
+    statusChip.classList.remove('is-online', 'is-offline', 'is-syncing', 'is-local');
+    statusChip.classList.add(`is-${status}`);
+    if (status === 'online') statusLabel.textContent = 'Online';
+    else if (status === 'offline') statusLabel.textContent = 'Offline';
+    else if (status === 'syncing') statusLabel.textContent = 'Syncing…';
+    else statusLabel.textContent = 'Local Only';
+  }
+
+  function setOfflineMode(offline: boolean): void {
+    isOffline = offline;
+    offlineBtn.textContent = offline ? 'Go online' : 'Go offline';
+    offlineBtn.classList.toggle('is-offline', offline);
+  }
+
+  zoomBtn.addEventListener('click', () => {
+    canvasApp.resetCamera();
+  });
+
+  userBtn.addEventListener('click', () => {
+    userController.prompt(true);
+  });
+
+  offlineBtn.addEventListener('click', () => {
+    const nextOffline = !isOffline;
+    setOfflineMode(nextOffline);
+    // Placeholder status update until opencode wires WebsocketProvider
+    setConnectionStatus(nextOffline ? 'offline' : 'local');
+    for (const listener of offlineListeners) {
+      listener(nextOffline);
+    }
+  });
+
+  updateCount();
+  updateZoom();
+  updateUser(userController.getName());
+
+  const unsubScene = scene.onAfterSync(updateCount);
+  const unsubCam = canvasApp.onCameraChange(updateZoom);
+  const unsubUser = userController.onChange(updateUser);
+
+  return {
+    setConnectionStatus,
+    setOfflineMode,
+    onToggleOffline(listener) {
+      offlineListeners.add(listener);
+      return () => offlineListeners.delete(listener);
+    },
+    getRoomId: () => roomId,
+    getRightGroupElement: () => rightGroup,
+    destroy() {
+      unsubScene();
+      unsubCam();
+      unsubUser();
+      bar.remove();
+    },
+  };
+}
