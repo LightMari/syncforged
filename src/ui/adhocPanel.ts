@@ -185,9 +185,11 @@ export function createAdhocPanel(
 
   async function probeHostServer(autoJoinIfSameOrigin = false): Promise<void> {
     const candidates = [window.location.origin];
-    const defaultHostOrigin = `${window.location.protocol}//${window.location.hostname || 'localhost'}:4173`;
-    if (!candidates.includes(defaultHostOrigin)) {
-      candidates.push(defaultHostOrigin);
+    if (window.location.protocol !== 'https:') {
+      const defaultHostOrigin = `${window.location.protocol}//${window.location.hostname || 'localhost'}:4173`;
+      if (!candidates.includes(defaultHostOrigin)) {
+        candidates.push(defaultHostOrigin);
+      }
     }
 
     let info: HostApiInfo | null = null;

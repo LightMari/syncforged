@@ -51,9 +51,17 @@ YPERSISTENCE=./.yjs-data npm run server
 ```
 
 ### Other Commands
-- `npm test` — Run headless Vitest CRDT & Ad Hoc transport tests (`tests/sync.test.ts` 6/6, `tests/adhoc.test.ts` 4/4)
+- `npm test` — Run headless Vitest CRDT & Ad Hoc transport tests ([tests/sync.test.ts](file:///home/maries/Development/vit-hackthon/syncforge/tests/sync.test.ts) 6/6, [tests/adhoc.test.ts](file:///home/maries/Development/vit-hackthon/syncforge/tests/adhoc.test.ts) 4/4)
+- `npm run start` — Start only the production Node `y-websocket` server on `PORT` (default `1234`)
 - `npm run host` — Build bundle and launch PSP-style Ad Hoc LAN Host server on port `4173` (serves static app + WebSocket sync + `/api/info` QR discovery)
 - `npm run build` — Strict TypeScript check (`tsc`) + production Vite bundle
+- `npm run preview` — Serve the production `dist/` bundle locally on port `4173`
+
+## Deploy
+SyncForge deploys cleanly as two parts (**Vercel/Netlify/Cloudflare Pages** for the Vite client + **Render/Railway/Fly.io** for the always-on Node WebSocket server):
+- Set `VITE_WS_URL=wss://<your-sync-server>` before building the client (see [.env.example](file:///home/maries/Development/vit-hackthon/syncforge/.env.example)).
+- Start the sync server with `npm run start` (`PORT` defaults to `1234`, binds `0.0.0.0`, exposes `GET /health` -> `ok`).
+- Full step-by-step Render + Vercel instructions and smoke checklist live in [DEPLOY.md](file:///home/maries/Development/vit-hackthon/syncforge/DEPLOY.md).
 
 ### PSP-Style Ad Hoc Mode (No Cloud Required)
 Click **Ad Hoc** in the top status bar to collaborate offline without reaching the cloud server:

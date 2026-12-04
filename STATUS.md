@@ -1,11 +1,11 @@
 # STATUS (agents update this after every task)
 
 ## RESUME POINT
-- **Last finished task:** Collab fix — Fixed `Ad Hoc -> Same-Device -> Open 2nd Tab` (`?adhoc=tabs` auto-connect), `Ad Hoc -> Join (LAN)` cross-room `?lan=` persistence + auto-connect, `autoBcSession` fallback when Cloud `:1234` is unreachable (`!manualOffline`), `broadcast.ts` hello/label ordering, `adhocProvider.ts` reconnect awareness tracking, and `server/host.ts` `.woff/.woff2` MIME types.
-- **Task in progress:** None — all checks green and pushed.
-- **Files touched in Ad Hoc / Unslop / Collab:** `src/ui/adhocPanel.ts`, `src/sync/transport/broadcast.ts`, `src/sync/adhocProvider.ts`, `src/ui/room-modal.ts`, `server/host.ts`, `STATUS.md`.
+- **Last finished task:** D1 — Completed `DEPLOY.md` Section 1 code prep (`package.json` `"start": "tsx server/index.ts"`, moved `tsx` to `dependencies`, `preview` with `--host`, `server/index.ts` `GET /health` -> `ok` + `PORT`/`0.0.0.0`, `.env.example`, `VITE_WS_URL` normalization in `src/sync/provider.ts`, skipped `:4173` probe on HTTPS, `.gitignore` `.env`, `README.md` Deploy section); verified `PORT=2234 npm run start`, `VITE_WS_URL` + `npm run preview` two-tab sync (`c51a06ee`), zero external CDN requests, and default `ws://localhost:1234` fallback.
+- **Task in progress:** None — ready for user Render + Vercel deployment steps (`DEPLOY.md` Sections 2–4).
+- **Files touched in Deploy Prep:** `package.json`, `server/index.ts`, `src/sync/provider.ts`, `src/ui/adhocPanel.ts`, `.env.example`, `.gitignore`, `README.md`, `DEPLOY.md`, `STATUS.md`.
 - **Known bugs:** None observed.
-- **Next 3 tasks:** Demo prep and headed GPU FPS check on laptop.
+- **Next 3 tasks:** User deploys `server/index.ts` on Render (`npm run start`) and Vite client on Vercel (`VITE_WS_URL=wss://...`), then runs Section 4 smoke test.
 
 ## Task Table
 
@@ -24,6 +24,7 @@
 | F8 | Antigravity | done | P1 extras (Align/Distribute, Export PNG 1×/2×, Grid toggle) + 500-obj benchmark |
 | H1–H6 | Antigravity | done | PSP-style Ad Hoc Mode: `Transport` + `adhocProvider`, Mode A (`BroadcastChannel`), Mode B (`npm run host` LAN QR + WS), Panel UI, Mode C (WebRTC `iceServers: []` QR/paste), `tests/adhoc.test.ts` |
 | U1–U8 | Antigravity | done | Unslop UI/Pixi pass (`src/tokens.ts` Light graphite + Cobalt `#2563EB`, Lucide `16px` icons, self-hosted Inter, quiet copy, compact dock, `140ms` ease-out motion, no blurs/glows) |
+| D1 | Antigravity | done | Deploy prep (`DEPLOY.md` Section 1): `start` script + `tsx` in `dependencies`, `/health`, `.env.example`, `VITE_WS_URL` normalization, `npm run build && npm run preview` verified, `README.md` Deploy section |
 
 ## Measured results (fill with real numbers only)
 - FPS @100 / 500 / 1000 objects (pre-Figma O8): `10.7` / `10.9` / `11.2` avg FPS while panning continuously in headless Chrome (empty 0-obj baseline: `11.1` FPS; culled visible `48/100`, `42/500`, `48/1000`).

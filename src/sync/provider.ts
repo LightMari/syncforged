@@ -22,7 +22,12 @@ export interface SyncController {
 
 export function resolveWsUrl(): string {
   const envUrl = (import.meta.env.VITE_WS_URL as string | undefined)?.trim();
-  if (envUrl) return envUrl;
+  if (envUrl) {
+    return envUrl
+      .replace(/^https:\/\//i, 'wss://')
+      .replace(/^http:\/\//i, 'ws://')
+      .replace(/\/+$/, '');
+  }
   const proto = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
   const host = window.location.hostname || 'localhost';
   return `${proto}//${host}:1234`;

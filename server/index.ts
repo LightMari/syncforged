@@ -2,7 +2,8 @@ import http from 'node:http';
 import { WebSocketServer } from 'ws';
 import { createRoomHub } from './ws-core.js';
 
-const PORT = Number.parseInt(process.env.PORT ?? '1234', 10);
+const parsedPort = Number.parseInt(process.env.PORT ?? '1234', 10);
+const PORT = Number.isFinite(parsedPort) ? parsedPort : 1234;
 const HOST = process.env.HOST ?? '0.0.0.0';
 const PERSISTENCE_DIR = process.env.YPERSISTENCE?.trim() || '';
 
@@ -19,6 +20,11 @@ const server = http.createServer((req, res) => {
   }
 
   const reqPath = (req.url ?? '/').split('?')[0];
+  if (reqPath === '/health') {
+    res.writeHead(200, { 'Content-Type': 'text/plain; charset=utf-8' });
+    res.end('ok');
+    return;
+  }
   if (reqPath === '/rooms') {
     res.writeHead(200, { 'Content-Type': 'application/json' });
     res.end(JSON.stringify({ rooms: hub.getActiveRooms() }));
