@@ -9,6 +9,7 @@ export interface StatusBarHandle {
   setOfflineMode(offline: boolean): void;
   setManagedBySync(managed: boolean): void;
   onToggleOffline(listener: (wantOffline: boolean) => void): () => void;
+  onRoomClick(listener: () => void): () => void;
   getRoomId(): string;
   getRightGroupElement(): HTMLElement;
   destroy(): void;
@@ -34,7 +35,10 @@ export function createStatusBar(
       SyncForge
     </span>
     <span class="sf-sep"></span>
-    <span class="sf-room-chip" title="Room ID from ?room=">Room: <strong>${roomId}</strong></span>
+    <button type="button" class="sf-room-chip" data-role="room-btn" title="Create, join, or share this room">
+      Room: <strong data-role="room-name"></strong>
+      <span class="sf-room-caret">▾</span>
+    </button>
     <span class="sf-sep"></span>
     <span class="sf-count-chip" data-role="count">0 items</span>
     <span class="sf-sep"></span>
@@ -61,6 +65,8 @@ export function createStatusBar(
   bar.appendChild(rightGroup);
   host.appendChild(bar);
 
+  const roomBtn = leftGroup.querySelector<HTMLButtonElement>('[data-role="room-btn"]')!;
+  const roomNameEl = leftGroup.querySelector<HTMLElement>('[data-role="room-name"]')!;
   const countEl = leftGroup.querySelector<HTMLElement>('[data-role="count"]')!;
   const zoomBtn = leftGroup.querySelector<HTMLButtonElement>('[data-role="zoom"]')!;
   const userBtn = rightGroup.querySelector<HTMLButtonElement>('[data-role="user"]')!;
@@ -72,6 +78,9 @@ export function createStatusBar(
   let isOffline = false;
   let managedBySync = false;
   const offlineListeners = new Set<(wantOffline: boolean) => void>();
+  const roomClickListeners = new Set<() => void>();
+
+  roomNameEl.textContent = roomId;
 
   function updateCount(): void {
     const n = scene.getObjectCount();
@@ -101,6 +110,12 @@ export function createStatusBar(
     offlineBtn.textContent = offline ? 'Go online' : 'Go offline';
     offlineBtn.classList.toggle('is-offline', offline);
   }
+
+  roomBtn.addEventListener('click', () => {
+    for (const listener of roomClickListeners) {
+      listener();
+    }
+  });
 
   zoomBtn.addEventListener('click', () => {
     canvasApp.resetCamera();
@@ -138,6 +153,10 @@ export function createStatusBar(
     onToggleOffline(listener) {
       offlineListeners.add(listener);
       return () => offlineListeners.delete(listener);
+    },
+    onRoomClick(listener) {
+      roomClickListeners.add(listener);
+      return () => roomClickListeners.delete(listener);
     },
     getRoomId: () => roomId,
     getRightGroupElement: () => rightGroup,

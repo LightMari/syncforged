@@ -1,9 +1,9 @@
 # STATUS (agents update this after every task)
 
 ## RESUME POINT
-- **Last finished task:** O11 — Complete Step 2 (`O1`–`O11`) finished! `README.md`, `VERIFICATION.md`, `STATUS.md` updated with verified results, Vitest 6/6 passing, TypeScript + Vite build passing, and two-window Chrome verification (live sync, Go offline/online, server stop + IndexedDB reload + restart resync, same-note/same-box merge, per-user undo/redo, matching UI hashes, remote cursors, connector following, viewport culling).
-- **Task in progress:** None — ready for demo prep (backup screen recording + optional headed GPU FPS reading on demo laptop).
-- **Files touched in Step 2:** `package.json`, `package-lock.json`, `server/index.ts`, `src/sync/provider.ts`, `src/sync/awareness.ts`, `src/doc/undo.ts`, `src/doc/hash.ts`, `src/render/culling.ts`, `src/render/scene.ts`, `tests/sync.test.ts`, `src/ui/proof-panel.ts`, `src/ui/user-list.ts`, `src/tools/select.ts`, `src/ui/toolbar.ts`, `src/ui/status-bar.ts`, `src/style.css`, `src/main.ts`, `VERIFICATION.md`, `README.md`, `STATUS.md`.
+- **Last finished task:** Added Create / Join / Invite Room functionality (`src/ui/room-modal.ts`, `GET /rooms` in `server/index.ts`, interactive Room chip in `src/ui/status-bar.ts`, invite & room switcher actions in `src/ui/user-list.ts`), verified end-to-end in two Chrome windows.
+- **Task in progress:** None — ready for demo prep.
+- **Files touched in last change:** `server/index.ts`, `src/ui/room-modal.ts`, `src/ui/status-bar.ts`, `src/ui/user-list.ts`, `src/style.css`, `src/main.ts`, `STATUS.md`.
 - **Known bugs:** None observed.
 - **Next tasks:** Optional demo prep only (capture backup screen recording and note headed GPU FPS on the presentation machine).
 

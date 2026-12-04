@@ -213,7 +213,26 @@ export function setupWSConnection(conn: WebSocket, req: http.IncomingMessage): v
   }
 }
 
-const server = http.createServer((_req, res) => {
+const server = http.createServer((req, res) => {
+  res.setHeader('Access-Control-Allow-Origin', '*');
+  res.setHeader('Access-Control-Allow-Methods', 'GET, OPTIONS');
+  if (req.method === 'OPTIONS') {
+    res.writeHead(204);
+    res.end();
+    return;
+  }
+
+  const reqPath = (req.url ?? '/').split('?')[0];
+  if (reqPath === '/rooms') {
+    const activeRooms = Array.from(rooms.values())
+      .filter((r) => r.conns.size > 0)
+      .map((r) => ({ name: r.name, users: r.conns.size }))
+      .sort((a, b) => b.users - a.users || a.name.localeCompare(b.name));
+    res.writeHead(200, { 'Content-Type': 'application/json' });
+    res.end(JSON.stringify({ rooms: activeRooms }));
+    return;
+  }
+
   res.writeHead(200, { 'Content-Type': 'text/plain' });
   res.end('SyncForge y-websocket server ok\n');
 });

@@ -11,6 +11,7 @@ import { createEmptyHint } from './ui/empty-hint.ts';
 import { createProofPanel, type ProofPanelHandle } from './ui/proof-panel.ts';
 import { createAwarenessController, type AwarenessController } from './sync/awareness.ts';
 import { createUserList } from './ui/user-list.ts';
+import { createRoomModal, type RoomModalHandle } from './ui/room-modal.ts';
 import { createSyncProvider, type SyncController } from './sync/provider.ts';
 import { bindUndoShortcuts, undoController, type UndoController } from './doc/undo.ts';
 import { doc, objects, order, localOrigin } from './doc/schema.ts';
@@ -69,7 +70,15 @@ async function bootstrap(): Promise<void> {
   const awareness = createAwarenessController(sync.awareness, canvasApp, userController.getName());
   userController.onChange((name) => awareness.setLocalName(name));
   toolManager.onSelectionChange((id) => awareness.setLocalSelection(id ? [id] : []));
-  createUserList(document.body, statusBar.getRightGroupElement(), awareness);
+
+  const roomModal = createRoomModal(document.body, roomId, sync.wsUrl);
+  statusBar.onRoomClick(() => roomModal.open());
+
+  createUserList(document.body, statusBar.getRightGroupElement(), awareness, {
+    roomId,
+    onCopyInvite: (btn) => roomModal.copyInviteLink(btn),
+    onManageRoom: () => roomModal.open(),
+  });
 
   createEmptyHint(document.body, scene);
 
@@ -87,6 +96,7 @@ async function bootstrap(): Promise<void> {
       tools: typeof toolManager;
       noteEditor: typeof noteEditor;
       statusBar: typeof statusBar;
+      roomModal: RoomModalHandle;
       proofPanel: ProofPanelHandle;
       userController: typeof userController;
     };
@@ -103,6 +113,7 @@ async function bootstrap(): Promise<void> {
     tools: toolManager,
     noteEditor,
     statusBar,
+    roomModal,
     proofPanel,
     userController,
   };

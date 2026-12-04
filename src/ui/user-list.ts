@@ -1,5 +1,11 @@
 import type { AwarenessController, AwarenessUser } from '../sync/awareness.ts';
 
+export interface UserListOptions {
+  roomId: string;
+  onCopyInvite: (feedbackBtn: HTMLButtonElement) => Promise<void> | void;
+  onManageRoom: () => void;
+}
+
 export interface UserListHandle {
   destroy(): void;
 }
@@ -7,7 +13,8 @@ export interface UserListHandle {
 export function createUserList(
   host: HTMLElement,
   rightBarEl: HTMLElement,
-  awareness: AwarenessController
+  awareness: AwarenessController,
+  options?: UserListOptions
 ): UserListHandle {
   const btn = document.createElement('button');
   btn.type = 'button';
@@ -39,7 +46,13 @@ export function createUserList(
       dotsEl.appendChild(dot);
     }
 
-    popover.innerHTML = `<div class="sf-users-title">Collaborators (${count})</div>`;
+    popover.innerHTML = '';
+
+    const title = document.createElement('div');
+    title.className = 'sf-users-title';
+    title.textContent = `Collaborators (${count})`;
+    popover.appendChild(title);
+
     const list = document.createElement('ul');
     list.className = 'sf-users-list';
     for (const u of users) {
@@ -55,6 +68,39 @@ export function createUserList(
       list.appendChild(li);
     }
     popover.appendChild(list);
+
+    if (options) {
+      const actions = document.createElement('div');
+      actions.className = 'sf-users-actions';
+
+      const roomMeta = document.createElement('div');
+      roomMeta.className = 'sf-users-room-meta';
+      roomMeta.textContent = `Room: ${options.roomId}`;
+      actions.appendChild(roomMeta);
+
+      const copyBtn = document.createElement('button');
+      copyBtn.type = 'button';
+      copyBtn.className = 'sf-proof-btn sf-proof-btn-accent';
+      copyBtn.dataset.action = 'popover-copy-invite';
+      copyBtn.textContent = 'Copy Invite Link';
+      copyBtn.addEventListener('click', () => {
+        void options.onCopyInvite(copyBtn);
+      });
+
+      const roomBtn = document.createElement('button');
+      roomBtn.type = 'button';
+      roomBtn.className = 'sf-proof-btn';
+      roomBtn.dataset.action = 'popover-manage-room';
+      roomBtn.textContent = 'Create / Join Room…';
+      roomBtn.addEventListener('click', () => {
+        popover.style.display = 'none';
+        options.onManageRoom();
+      });
+
+      actions.appendChild(copyBtn);
+      actions.appendChild(roomBtn);
+      popover.appendChild(actions);
+    }
   }
 
   function onDocClick(e: MouseEvent): void {
