@@ -1,5 +1,5 @@
 import type * as Y from 'yjs';
-import { getObjectSnapshot, updateObject, updateObjects } from '../doc/api.ts';
+import { getObjectSnapshot, groupObjects, ungroupObject, updateObject, updateObjects } from '../doc/api.ts';
 import { objects, type CanvasObjectSnapshot, type TextAlign } from '../doc/schema.ts';
 import type { ToolManager } from '../tools/manager.ts';
 
@@ -145,6 +145,13 @@ export function createPropertiesPanel(
           <span>Clip content inside frame</span>
         </label>
       </div>
+
+      <div class="sf-prop-section" data-section="group" style="display:none">
+        <div class="sf-prop-row">
+          <button type="button" class="sf-proof-btn sf-proof-btn-accent" data-action="group" style="display:none">Group (Ctrl+G)</button>
+          <button type="button" class="sf-proof-btn" data-action="ungroup" style="display:none">Ungroup (Ctrl+Shift+G)</button>
+        </div>
+      </div>
     </div>
   `;
 
@@ -155,6 +162,9 @@ export function createPropertiesPanel(
   const bodyEl = panel.querySelector<HTMLElement>('[data-role="body"]')!;
   const textSection = panel.querySelector<HTMLElement>('[data-section="text"]')!;
   const frameSection = panel.querySelector<HTMLElement>('[data-section="frame"]')!;
+  const groupSection = panel.querySelector<HTMLElement>('[data-section="group"]')!;
+  const groupBtn = panel.querySelector<HTMLButtonElement>('[data-action="group"]')!;
+  const ungroupBtn = panel.querySelector<HTMLButtonElement>('[data-action="ungroup"]')!;
   const fillSwatchesEl = panel.querySelector<HTMLElement>('[data-role="fill-swatches"]')!;
 
   const fieldEl = <T extends HTMLElement>(name: string): T =>
@@ -278,6 +288,12 @@ export function createPropertiesPanel(
       clipCheck.indeterminate = clip === 'mixed';
       if (clip !== 'mixed') clipCheck.checked = clip;
     }
+
+    const canGroup = snaps.length >= 2;
+    const canUngroup = snaps.some((s) => s.type === 'group');
+    groupSection.style.display = canGroup || canUngroup ? 'block' : 'none';
+    groupBtn.style.display = canGroup ? 'block' : 'none';
+    ungroupBtn.style.display = canUngroup ? 'block' : 'none';
   }
 
   function bindNumField(
@@ -414,6 +430,21 @@ export function createPropertiesPanel(
   clipCheck.addEventListener('change', () => {
     const ids = toolManager.getSelectedIds().filter((id) => getObjectSnapshot(id)?.type === 'frame');
     if (ids.length > 0) updateObjects(ids, { clipContent: clipCheck.checked });
+  });
+
+  groupBtn.addEventListener('click', () => {
+    const gid = groupObjects(toolManager.getSelectedIds());
+    if (gid) toolManager.setSelectedIds([gid]);
+  });
+
+  ungroupBtn.addEventListener('click', () => {
+    const released: string[] = [];
+    for (const id of toolManager.getSelectedIds()) {
+      if (getObjectSnapshot(id)?.type === 'group') {
+        released.push(...ungroupObject(id));
+      }
+    }
+    if (released.length > 0) toolManager.setSelectedIds(released);
   });
 
   function onObjectsDeep(events: Y.YEvent<Y.AbstractType<unknown>>[]): void {
