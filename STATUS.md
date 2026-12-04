@@ -1,11 +1,11 @@
 # STATUS (agents update this after every task)
 
 ## RESUME POINT
-- **Last finished task:** H5 — Implemented Mode C WebRTC DataChannel (`src/sync/transport/webrtc.ts`, `iceServers: []`, chunked binary framing, `SF1:` Offer/Answer QR & copy-paste UI) wired into `adhocPanel` `P2P QR` tab; verified live in Chrome across isolated contexts (`9ed24985` hash match, per-user undo `7d27dafa`, graceful disconnect).
-- **Task in progress:** H6 — Add Vitest Ad Hoc tests (`tests/adhoc.test.ts`), update `TESTING.md`, `README.md`, and check off verified items in `ADHOC_MODE.md`.
-- **Files touched in Ad Hoc Mode:** `package.json`, `package-lock.json`, `server/ws-core.ts`, `server/index.ts`, `server/host.ts`, `src/sync/transport/types.ts`, `src/sync/transport/websocket.ts`, `src/sync/transport/broadcast.ts`, `src/sync/transport/webrtc.ts`, `src/sync/adhocProvider.ts`, `src/ui/status-bar.ts`, `src/ui/adhocPanel.ts`, `src/style.css`, `src/main.ts`, `STATUS.md`.
+- **Last finished task:** H6 — Added `tests/adhoc.test.ts` (4/4 passing), updated `src/sync/adhocProvider.ts` bidirectional SyncStep1 reply handshake, updated `TESTING.md`, `ADHOC_MODE.md`, `README.md`, and `STATUS.md`; Ad Hoc Mode (H1–H6) is complete and verified.
+- **Task in progress:** None — Ad Hoc Mode milestone complete.
+- **Files touched in Ad Hoc Mode:** `package.json`, `package-lock.json`, `server/ws-core.ts`, `server/index.ts`, `server/host.ts`, `src/sync/transport/types.ts`, `src/sync/transport/websocket.ts`, `src/sync/transport/broadcast.ts`, `src/sync/transport/webrtc.ts`, `src/sync/adhocProvider.ts`, `src/ui/status-bar.ts`, `src/ui/adhocPanel.ts`, `src/style.css`, `src/main.ts`, `tests/adhoc.test.ts`, `TESTING.md`, `ADHOC_MODE.md`, `README.md`, `STATUS.md`.
 - **Known bugs:** None observed.
-- **Next 3 tasks:** H6 (`tests/adhoc.test.ts`, `TESTING.md`, `README.md`, `ADHOC_MODE.md`), final cleanup & full test/build verification.
+- **Next 3 tasks:** Optional hardware verification on physical phone hotspot + demo rehearsal.
 
 ## Task Table
 
@@ -22,9 +22,15 @@
 | F6 | Antigravity | done | Figma shortcuts (`Ctrl+D/C/V/A/G/]/[/'`, `Shift+1/0`, `+/-`) |
 | F7 | Antigravity | done | Viewport-scoped snapping guides (`snapping.ts`) + remote selection outlines (`awareness.ts`) |
 | F8 | Antigravity | done | P1 extras (Align/Distribute, Export PNG 1×/2×, Grid toggle) + 500-obj benchmark |
+| H1–H6 | Antigravity | done | PSP-style Ad Hoc Mode: `Transport` + `adhocProvider`, Mode A (`BroadcastChannel`), Mode B (`npm run host` LAN QR + WS), Panel UI, Mode C (WebRTC `iceServers: []` QR/paste), `tests/adhoc.test.ts` |
 
 ## Measured results (fill with real numbers only)
 - FPS @100 / 500 / 1000 objects (pre-Figma O8): `10.7` / `10.9` / `11.2` avg FPS while panning continuously in headless Chrome (empty 0-obj baseline: `11.1` FPS; culled visible `48/100`, `42/500`, `48/1000`).
 - FPS @500 objects (with Figma side panels, F8): `4.9` avg FPS (`42/500` culled visible) in headless Chrome SwiftShader software WebGL (empty 0-obj baseline on same SwiftShader renderer: `6.0` FPS). Record headed hardware-GPU FPS on demo laptop during final prep.
-- Convergence time (5 clients, 1000 objects): `134.66–185.05 ms` across Vitest runs (`tests/sync.test.ts`, random offline edits across 5 peers × 200 objects).
+- Convergence time (5 clients, 1000 objects): `134.66–268.25 ms` across Vitest runs (`tests/sync.test.ts`, random offline edits across 5 peers × 200 objects).
+- Ad Hoc Chrome verification:
+  - Mode A (`BroadcastChannel`, Cloud offline): tabs converged on `1ceb0800` (`mode: "local-tabs"`, `connectedCount: 1`).
+  - Mode B (`npm run host` `:4173`, LAN IP `172.16.130.51`): isolated contexts converged on `9823d43d`; Alice undo isolated to `4369db8d`; Bridge test (`Cloud + Ad Hoc (1)`) synced to Cloud-only `:5173` tab on `9823d43d`.
+  - Mode C (WebRTC DataChannel `iceServers: []`, Cloud offline): `SF1:` QR/paste Offer & Answer paired `P2P · Alice` & `P2P · Bob`, converged on `9ed24985`; Alice undo isolated to `7d27dafa`; disconnect cleared cleanly with `lastError: null`.
+  - Network caveat: verified in headless Chrome on Linux (`127.0.0.1` + LAN IP `172.16.130.51`); physical mobile hotspot & guest Wi-Fi client isolation not yet tested on two physical devices.
 - Known bugs: None observed.

@@ -27,6 +27,7 @@ interface AttachedTransport {
   originToken: { readonly transportId: string };
   controlledAwarenessIds: Set<number>;
   synced: boolean;
+  repliedStep1: boolean;
   unsubs: Array<() => void>;
 }
 
@@ -123,7 +124,15 @@ export function createAdhocProvider(
       if (encoding.length(encoder) > 1) {
         entry.transport.send(encoding.toUint8Array(encoder));
       }
-      if (syncMsgType === syncProtocol.messageYjsSyncStep2 && !entry.synced) {
+      if (
+        syncMsgType === syncProtocol.messageYjsSyncStep1 &&
+        !entry.synced &&
+        !entry.repliedStep1
+      ) {
+        entry.repliedStep1 = true;
+        sendSyncStep1(entry);
+        sendFullAwareness(entry);
+      } else if (syncMsgType === syncProtocol.messageYjsSyncStep2 && !entry.synced) {
         entry.synced = true;
         emitState();
       }
@@ -218,6 +227,7 @@ export function createAdhocProvider(
       originToken: { transportId: transport.id },
       controlledAwarenessIds: new Set<number>(),
       synced: false,
+      repliedStep1: false,
       unsubs: [],
     };
 
@@ -231,6 +241,7 @@ export function createAdhocProvider(
 
     const onClose = (): void => {
       entry.synced = false;
+      entry.repliedStep1 = false;
       if (entry.controlledAwarenessIds.size > 0) {
         awarenessProtocol.removeAwarenessStates(
           awareness,

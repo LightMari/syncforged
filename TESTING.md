@@ -3,7 +3,7 @@
 Goal: turn the design into evidence (pitch slide 7: "Proof before promises").
 
 ## Automated (Vitest, headless Yjs docs — no browser needed)
-File: `tests/sync.test.ts`. Create 2–3 `Y.Doc`s and sync via `Y.applyUpdate` (simulate offline = don't exchange updates until "reconnect").
+File: `tests/sync.test.ts` and `tests/adhoc.test.ts`. Create 2–3 `Y.Doc`s and sync via `Y.applyUpdate` or paired in-memory `Transport` links (`createAdhocProvider`) to verify offline diffs, echo-loop suppression across multi-hop relays, awareness cleanup on close, and per-user undo.
 
 1. **Basic convergence:** A creates 10 objects, B creates 10, exchange updates → both docs `toJSON()` equal.
 2. **Offline same-note edit:** A and B both offline, both insert different text into the same note's `Y.Text`, reconnect → both inserts present, docs equal.

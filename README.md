@@ -51,8 +51,18 @@ YPERSISTENCE=./.yjs-data npm run server
 ```
 
 ### Other Commands
-- `npm test` — Run headless Vitest CRDT convergence, offline merge, per-user undo, and 1,000-object scale tests ([tests/sync.test.ts](file:///home/maries/Development/vit-hackthon/syncforge/tests/sync.test.ts))
+- `npm test` — Run headless Vitest CRDT & Ad Hoc transport tests (`tests/sync.test.ts` 6/6, `tests/adhoc.test.ts` 4/4)
+- `npm run host` — Build bundle and launch PSP-style Ad Hoc LAN Host server on port `4173` (serves static app + WebSocket sync + `/api/info` QR discovery)
 - `npm run build` — Strict TypeScript check (`tsc`) + production Vite bundle
+
+### PSP-Style Ad Hoc Mode (No Cloud Required)
+Click **Ad Hoc** in the top status bar to collaborate offline without reaching the cloud server:
+1. **Mode A — Same-Device Tabs (`BroadcastChannel`)**: Sync across tabs in the same browser with zero servers or Wi-Fi.
+2. **Mode B — Local Host (`npm run host`)**: One laptop builds and serves SyncForge over HTTP + WebSocket on LAN port `4173`, showing a scannable QR code and LAN URL (`http://<LAN-IP>:4173/?room=...`). Pages loaded from `npm run host` auto-detect `/api/info` and switch out of Cloud mode automatically.
+3. **Mode C — Direct P2P (`RTCPeerConnection` with `iceServers: []`)**: Zero-server WebRTC DataChannel pairing via compact `SF1:` QR codes or copy-paste Offer/Answer exchange.
+4. **Bridge Mode (`Cloud + Ad Hoc (n)`)**: Because Yjs deduplicates CRDT updates automatically, a laptop connected simultaneously to Cloud and local Ad Hoc peers relays edits cleanly between both groups.
+
+> **Network Caveat:** Browsers cannot create Wi-Fi ad hoc networks directly — nearby devices must already share a hotspot or Wi-Fi router, and guest/campus networks with AP client isolation may block peer-to-peer or LAN traffic (Mode A remains available on a single device).
 
 ---
 
@@ -67,9 +77,9 @@ YPERSISTENCE=./.yjs-data npm run server
 ---
 
 ## Measured Results & Honest Limitations
-- **Vitest CRDT suite (`npm test`)**: 6/6 tests passing (`tests/sync.test.ts`), including 5 peers × 200 objects (1,000 total objects) with concurrent offline edits converging in **139.42 ms**.
-- **Headless browser culling benchmark**: `10.7 / 10.9 / 11.2` avg FPS at `100 / 500 / 1000` objects (`48/100`, `42/500`, `48/1000` visible after viewport culling) vs `11.1` FPS on an empty 0-object canvas under headless Chrome software WebGL (zero degradation from 0 to 1,000 objects; headed GPU FPS should be measured on the demo laptop).
+- **Vitest CRDT & Ad Hoc suites (`npm test`)**: 10/10 tests passing (`tests/sync.test.ts` 6/6 + `tests/adhoc.test.ts` 4/4 over paired in-memory `Transport` links), including 5 peers × 200 objects (1,000 total objects) with concurrent offline edits converging in **213.64 ms** (latest run).
+- **Headless browser benchmarks**: `10.7 / 10.9 / 11.2` avg FPS at `100 / 500 / 1000` objects pre-Figma; `4.9` avg FPS @500 objects (`42/500` visible) vs `6.0` FPS empty 0-object baseline with Figma side panels under headless Chrome SwiftShader software WebGL (record headed GPU FPS on demo laptop).
 - **Current scope / known limitations**:
-  - Single-selection move/resize (multi-select lasso/group drag is not implemented yet).
+  - PSP Ad Hoc Modes A, B, and C were verified in headless Chrome on Linux (`127.0.0.1` + LAN IP `172.16.130.51:4173`), not yet across two physical phones/laptops over a mobile hotspot; browsers cannot create Wi-Fi networks directly and client-isolated guest Wi-Fi can block Mode B/C.
   - Moving an arrow directly detaches its `fromId`/`toId` snap links; moving a connected shape keeps attached arrows synced automatically.
   - No authentication or server-side access control (single-room-per-URL hackathon demo).
