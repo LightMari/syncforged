@@ -14,11 +14,14 @@ import { createEllipseView } from './shapes/ellipse.ts';
 import { createArrowView, resolveArrowEndpoints } from './shapes/arrow.ts';
 import { createStrokeView } from './shapes/stroke.ts';
 import type { Bounds, ShapeView } from './shapes/utils.ts';
+import { applyViewportCulling, type CullingStats } from './culling.ts';
 
 interface ViewEntry {
   type: ShapeType;
   view: ShapeView;
   snap: CanvasObjectSnapshot;
+  container: ShapeView['container'];
+  bounds: Bounds;
 }
 
 export interface SceneController {
@@ -26,6 +29,7 @@ export interface SceneController {
   hitTest(worldX: number, worldY: number, tolerance?: number): string | null;
   hitTestShapeForSnap(worldX: number, worldY: number, excludeId?: string): string | null;
   getObjectBounds(id: string): Bounds | null;
+  getCullingStats(): CullingStats;
   setEditingNoteId(id: string | null): void;
   onAfterSync(listener: () => void): () => void;
   getObjectCount(): number;
@@ -73,6 +77,26 @@ export function createSceneController(canvasApp: CanvasApp): SceneController {
 
   let orderDirty = true;
   let editingNoteId: string | null = null;
+  let lastCullingStats: CullingStats = { total: 0, visible: 0 };
+
+  function computeSnapshotBounds(snap: CanvasObjectSnapshot): Bounds {
+    if (snap.type === 'arrow') {
+      const { x1, y1, x2, y2 } = resolveArrowEndpoints(snap, resolveEndpointBounds);
+      return {
+        x: Math.min(x1, x2) - 16,
+        y: Math.min(y1, y2) - 16,
+        w: Math.max(32, Math.abs(x2 - x1) + 32),
+        h: Math.max(32, Math.abs(y2 - y1) + 32),
+      };
+    }
+    return { x: snap.x, y: snap.y, w: snap.w, h: snap.h };
+  }
+
+  function runCulling(): void {
+    lastCullingStats = applyViewportCulling(canvasApp, views.values());
+  }
+
+  const unsubCamCull = canvasApp.onCameraChange(runCulling);
 
   function resolveEndpointBounds(id: string): Bounds | undefined {
     const map = objects.get(id);
@@ -158,11 +182,18 @@ export function createSceneController(canvasApp: CanvasApp): SceneController {
           view.setEditing(id === editingNoteId);
         }
         canvasApp.sceneLayer.addChild(view.container);
-        entry = { type: snap.type, view, snap };
+        entry = {
+          type: snap.type,
+          view,
+          snap,
+          container: view.container,
+          bounds: computeSnapshotBounds(snap),
+        };
         views.set(id, entry);
         orderDirty = true;
       } else {
         entry.snap = snap;
+        entry.bounds = computeSnapshotBounds(snap);
       }
 
       entry.view.update(snap, resolveEndpointBounds);
@@ -183,6 +214,8 @@ export function createSceneController(canvasApp: CanvasApp): SceneController {
       }
       orderDirty = false;
     }
+
+    runCulling();
 
     for (const listener of afterSyncListeners) {
       listener();
@@ -327,6 +360,7 @@ export function createSceneController(canvasApp: CanvasApp): SceneController {
     hitTest,
     hitTestShapeForSnap,
     getObjectBounds,
+    getCullingStats: () => lastCullingStats,
     setEditingNoteId,
     onAfterSync(listener) {
       afterSyncListeners.add(listener);
@@ -334,6 +368,7 @@ export function createSceneController(canvasApp: CanvasApp): SceneController {
     },
     getObjectCount: () => views.size,
     destroy() {
+      unsubCamCull();
       canvasApp.app.ticker.remove(tickCallback);
       objects.unobserveDeep(handleObjectsDeep);
       order.unobserve(handleOrderChange);

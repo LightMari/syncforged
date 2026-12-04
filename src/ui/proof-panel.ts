@@ -74,7 +74,8 @@ export function createProofPanel(
     currentHash = computeDocHash(doc);
     hashCodeEl.textContent = currentHash;
     pHashEl.textContent = computeDocHashFull(doc);
-    pCountEl.textContent = String(objects.size);
+    const cull = scene.getCullingStats();
+    pCountEl.textContent = `${objects.size} (${cull.visible} visible)`;
   }
 
   function onDocUpdate(): void {
@@ -93,7 +94,8 @@ export function createProofPanel(
   const fpsTimer = window.setInterval(() => {
     refreshHashAndCounts(false);
     pFpsEl.textContent = `${Math.round(canvasApp.app.ticker.FPS)}`;
-    pCountEl.textContent = String(objects.size);
+    const cull = scene.getCullingStats();
+    pCountEl.textContent = `${objects.size} (${cull.visible} visible)`;
   }, 350);
 
   function spawnObjects(count: number): void {
