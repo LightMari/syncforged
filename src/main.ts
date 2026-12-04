@@ -8,14 +8,25 @@ import { createNoteTextEditor } from './ui/text-editor.ts';
 import { createUserNameController } from './ui/name-prompt.ts';
 import { createStatusBar } from './ui/status-bar.ts';
 import { createEmptyHint } from './ui/empty-hint.ts';
+import { createSyncProvider, type SyncController } from './sync/provider.ts';
 import { doc, objects, order, localOrigin } from './doc/schema.ts';
 
 async function bootstrap(): Promise<void> {
   const host = document.querySelector<HTMLDivElement>('#app');
   if (!host) throw new Error('#app mount element missing');
 
+  const params = new URLSearchParams(window.location.search);
+  const roomId = params.get('room')?.trim() || 'demo';
+
+  const sync = createSyncProvider(roomId);
   const canvasApp = await createCanvasApp(host);
+
+  // Render from IndexedDB as soon as local persistence hydrates (never wait for network)
+  await sync.whenLocalReady;
+
   const scene = createSceneController(canvasApp);
+  scene.syncNow();
+
   const noteEditor = createNoteTextEditor(document.body, canvasApp, scene);
   const userController = createUserNameController(document.body);
 
@@ -31,6 +42,16 @@ async function bootstrap(): Promise<void> {
   const toolbar = createToolbar(document.body, toolManager);
   createColorPalette(toolbar.element, toolManager);
   const statusBar = createStatusBar(document.body, canvasApp, scene, userController);
+  statusBar.setManagedBySync(true);
+  sync.onStatusChange((status) => {
+    statusBar.setConnectionStatus(status);
+    statusBar.setOfflineMode(sync.isManuallyOffline());
+  });
+  statusBar.onToggleOffline((wantOffline) => {
+    if (wantOffline) sync.goOffline();
+    else sync.goOnline();
+  });
+
   createEmptyHint(document.body, scene);
 
   (window as unknown as {
@@ -39,6 +60,7 @@ async function bootstrap(): Promise<void> {
       objects: typeof objects;
       order: typeof order;
       localOrigin: typeof localOrigin;
+      sync: SyncController;
       canvasApp: typeof canvasApp;
       scene: typeof scene;
       tools: typeof toolManager;
@@ -51,6 +73,7 @@ async function bootstrap(): Promise<void> {
     objects,
     order,
     localOrigin,
+    sync,
     canvasApp,
     scene,
     tools: toolManager,

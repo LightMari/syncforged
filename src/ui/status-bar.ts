@@ -7,6 +7,7 @@ export type ConnectionStatus = 'online' | 'offline' | 'syncing' | 'local';
 export interface StatusBarHandle {
   setConnectionStatus(status: ConnectionStatus): void;
   setOfflineMode(offline: boolean): void;
+  setManagedBySync(managed: boolean): void;
   onToggleOffline(listener: (wantOffline: boolean) => void): () => void;
   getRoomId(): string;
   getRightGroupElement(): HTMLElement;
@@ -51,7 +52,7 @@ export function createStatusBar(
       <span class="sf-status-dot"></span>
       <span data-role="status-label">Local Only</span>
     </span>
-    <button type="button" class="sf-offline-btn" data-role="offline-toggle" title="Placeholder: wired by sync provider in Step 2">
+    <button type="button" class="sf-offline-btn" data-role="offline-toggle" title="Disconnect/reconnect WebSocket sync while keeping local edits">
       Go offline
     </button>
   `;
@@ -69,6 +70,7 @@ export function createStatusBar(
   const offlineBtn = rightGroup.querySelector<HTMLButtonElement>('[data-role="offline-toggle"]')!;
 
   let isOffline = false;
+  let managedBySync = false;
   const offlineListeners = new Set<(wantOffline: boolean) => void>();
 
   function updateCount(): void {
@@ -111,8 +113,9 @@ export function createStatusBar(
   offlineBtn.addEventListener('click', () => {
     const nextOffline = !isOffline;
     setOfflineMode(nextOffline);
-    // Placeholder status update until opencode wires WebsocketProvider
-    setConnectionStatus(nextOffline ? 'offline' : 'local');
+    if (!managedBySync) {
+      setConnectionStatus(nextOffline ? 'offline' : 'local');
+    }
     for (const listener of offlineListeners) {
       listener(nextOffline);
     }
@@ -129,6 +132,9 @@ export function createStatusBar(
   return {
     setConnectionStatus,
     setOfflineMode,
+    setManagedBySync(managed: boolean) {
+      managedBySync = managed;
+    },
     onToggleOffline(listener) {
       offlineListeners.add(listener);
       return () => offlineListeners.delete(listener);
