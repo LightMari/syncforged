@@ -28,13 +28,13 @@ export function createRectView(): ShapeView {
         gfx.roundRect(0, 0, w, h, r);
 
         if (snap.fill !== 'none') {
-          const fillColor = parseHexColor(snap.fill, 0x7da9ff);
+          const fillColor = parseHexColor(snap.fill, 0x2563eb);
           const fillAlpha = snap.hasExplicitFill || snap.hasExplicitStroke ? 1 : 0.16;
           gfx.fill({ color: fillColor, alpha: fillAlpha });
         }
 
         if (snap.stroke !== 'none' && snap.strokeWidth > 0) {
-          const strokeColor = parseHexColor(snap.stroke, 0x7da9ff);
+          const strokeColor = parseHexColor(snap.stroke, 0x2563eb);
           gfx.stroke({ color: strokeColor, width: snap.strokeWidth, alpha: 0.96 });
         }
       }

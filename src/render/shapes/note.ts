@@ -11,9 +11,9 @@ export function createNoteView(): ShapeView {
   const style = new TextStyle({
     fontFamily: 'Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif',
     fontSize: 15,
-    lineHeight: 21,
+    lineHeight: 20,
     fontWeight: '500',
-    fill: 0x111318,
+    fill: 0x171717,
     wordWrap: true,
     wordWrapWidth: 160,
     breakWords: true,
@@ -46,27 +46,27 @@ export function createNoteView(): ShapeView {
 
       if (styleKey !== prevKey) {
         prevKey = styleKey;
-        const fill = fillHex === 'none' ? 0xffd34a : parseHexColor(fillHex, 0xffd34a);
-        const ink = getContrastInk(fillHex === 'none' ? '#FFD34A' : fillHex);
+        const fill = fillHex === 'none' ? 0xfef3c7 : parseHexColor(fillHex, 0xfef3c7);
+        const ink = getContrastInk(fillHex === 'none' ? '#FEF3C7' : fillHex);
         const r = Math.min(snap.radius, Math.min(w, h) / 2);
 
         card.clear();
-        card.roundRect(2, 5, w, h, r).fill({ color: 0x000000, alpha: 0.34 });
+        card.roundRect(1, 2, w, h, r).fill({ color: 0x000000, alpha: 0.06 });
         card.roundRect(0, 0, w, h, r).fill({ color: fill, alpha: 1 });
 
         if (strokeHex !== 'none' && snap.strokeWidth > 0) {
           card.stroke({
-            color: parseHexColor(strokeHex, 0x111318),
+            color: parseHexColor(strokeHex, 0x171717),
             width: snap.strokeWidth,
             alpha: 0.95,
           });
         } else {
-          card.stroke({ color: 0x000000, width: 1.5, alpha: 0.2 });
+          card.stroke({ color: 0x171717, width: 1, alpha: 0.12 });
         }
 
         card.roundRect(0, 0, w, Math.min(HEADER_HEIGHT, h), r).fill({
-          color: 0x000000,
-          alpha: 0.08,
+          color: 0x171717,
+          alpha: 0.035,
         });
 
         label.style.fill = ink;

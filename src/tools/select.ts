@@ -13,6 +13,7 @@ import { objects, readObjectSnapshot, type CanvasObjectSnapshot } from '../doc/s
 import { stopUndoCapture } from '../doc/undo.ts';
 import { resolveArrowEndpoints } from '../render/shapes/arrow.ts';
 import type { Bounds } from '../render/shapes/utils.ts';
+import { getThemeTokens } from '../tokens.ts';
 import {
   collectViewportSnapTargets,
   computeMoveSnap,
@@ -232,6 +233,7 @@ export function createSelectTool(ctx: ToolContext): ToolHandler {
   }
 
   function refreshOverlay(): void {
+    const theme = getThemeTokens();
     overlay.clear();
     if (ctx.getActiveTool() !== 'select') return;
 
@@ -242,8 +244,8 @@ export function createSelectTool(ctx: ToolContext): ToolHandler {
       const mh = Math.abs(drag.curScreenY - drag.startScreenY);
       overlay
         .rect(mx, my, mw, mh)
-        .fill({ color: 0x3b82f6, alpha: 0.14 })
-        .stroke({ color: 0x7da9ff, width: 1.5, alpha: 0.95 });
+        .fill({ color: theme.selectionNum, alpha: theme.selectionFillAlpha })
+        .stroke({ color: theme.selectionNum, width: 1, alpha: 0.95 });
     }
 
     const ids = ctx.getSelectedIds();
@@ -261,13 +263,13 @@ export function createSelectTool(ctx: ToolContext): ToolHandler {
         overlay
           .moveTo(p1.x, p1.y)
           .lineTo(p2.x, p2.y)
-          .stroke({ color: 0x7da9ff, width: 1.5, alpha: 0.75 });
+          .stroke({ color: theme.selectionNum, width: 1.5, alpha: 0.75 });
 
         for (const p of [p1, p2]) {
           overlay
             .circle(p.x, p.y, HANDLE_HALF + 1)
-            .fill({ color: 0xffffff })
-            .stroke({ color: 0x3b82f6, width: 2 });
+            .fill({ color: theme.handleFillNum })
+            .stroke({ color: theme.selectionNum, width: 1.5 });
         }
         return;
       }
@@ -285,24 +287,24 @@ export function createSelectTool(ctx: ToolContext): ToolHandler {
 
       overlay
         .poly([nw.sx, nw.sy, ne.sx, ne.sy, se.sx, se.sy, sw.sx, sw.sy], true)
-        .stroke({ color: 0x7da9ff, width: 1.75, alpha: 0.95 });
+        .stroke({ color: theme.selectionNum, width: 1.5, alpha: 0.95 });
 
       overlay
         .moveTo(n.sx, n.sy)
         .lineTo(rot.sx, rot.sy)
-        .stroke({ color: 0x7da9ff, width: 1.5, alpha: 0.9 });
+        .stroke({ color: theme.selectionNum, width: 1, alpha: 0.9 });
 
       for (const h of handles) {
         if (h.kind === 'rotate') {
           overlay
-            .circle(h.sx, h.sy, HANDLE_HALF + 0.5)
-            .fill({ color: 0xffd34a })
-            .stroke({ color: 0x111318, width: 1.75 });
+            .circle(h.sx, h.sy, HANDLE_HALF)
+            .fill({ color: theme.selectionNum })
+            .stroke({ color: theme.handleFillNum, width: 1.5 });
         } else {
           overlay
             .rect(h.sx - HANDLE_HALF, h.sy - HANDLE_HALF, HANDLE_HALF * 2, HANDLE_HALF * 2)
-            .fill({ color: 0xffffff })
-            .stroke({ color: 0x3b82f6, width: 1.75 });
+            .fill({ color: theme.handleFillNum })
+            .stroke({ color: theme.selectionNum, width: 1.5 });
         }
       }
       drawSnapGuides();
@@ -317,7 +319,7 @@ export function createSelectTool(ctx: ToolContext): ToolHandler {
       const br = ctx.canvasApp.worldToScreen(b.x + b.w, b.y + b.h);
       overlay
         .rect(tl.x, tl.y, Math.max(4, br.x - tl.x), Math.max(4, br.y - tl.y))
-        .stroke({ color: 0x7da9ff, width: 1, alpha: 0.55 });
+        .stroke({ color: theme.selectionNum, width: 1, alpha: 0.45 });
     }
 
     const box = computeMultiBounds(ids);
@@ -327,27 +329,28 @@ export function createSelectTool(ctx: ToolContext): ToolHandler {
     const se = handles.find((h) => h.kind === 'se')!;
     overlay
       .rect(nw.sx, nw.sy, Math.max(4, se.sx - nw.sx), Math.max(4, se.sy - nw.sy))
-      .stroke({ color: 0x7da9ff, width: 1.75, alpha: 0.95 });
+      .stroke({ color: theme.selectionNum, width: 1.5, alpha: 0.95 });
 
     for (const h of handles) {
       overlay
         .rect(h.sx - HANDLE_HALF, h.sy - HANDLE_HALF, HANDLE_HALF * 2, HANDLE_HALF * 2)
-        .fill({ color: 0xffffff })
-        .stroke({ color: 0x3b82f6, width: 1.75 });
+        .fill({ color: theme.handleFillNum })
+        .stroke({ color: theme.selectionNum, width: 1.5 });
     }
     drawSnapGuides();
   }
 
   function drawSnapGuides(): void {
+    const guideColor = getThemeTokens().snapGuideNum;
     for (const g of activeGuides) {
       if (g.axis === 'x') {
         const p1 = ctx.canvasApp.worldToScreen(g.pos, g.start);
         const p2 = ctx.canvasApp.worldToScreen(g.pos, g.end);
-        overlay.moveTo(p1.x, p1.y).lineTo(p2.x, p2.y).stroke({ color: 0xf43f5e, width: 1.5, alpha: 0.95 });
+        overlay.moveTo(p1.x, p1.y).lineTo(p2.x, p2.y).stroke({ color: guideColor, width: 1, alpha: 0.9 });
       } else {
         const p1 = ctx.canvasApp.worldToScreen(g.start, g.pos);
         const p2 = ctx.canvasApp.worldToScreen(g.end, g.pos);
-        overlay.moveTo(p1.x, p1.y).lineTo(p2.x, p2.y).stroke({ color: 0xf43f5e, width: 1.5, alpha: 0.95 });
+        overlay.moveTo(p1.x, p1.y).lineTo(p2.x, p2.y).stroke({ color: guideColor, width: 1, alpha: 0.9 });
       }
     }
   }

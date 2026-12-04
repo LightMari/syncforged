@@ -1,11 +1,11 @@
 # STATUS (agents update this after every task)
 
 ## RESUME POINT
-- **Last finished task:** U1 — Created `src/tokens.ts` shared DOM/Pixi design tokens (`LIGHT_THEME` default `#FAFAFA`/`#FFFFFF`/`#2563EB`, `DARK_THEME`, `NOTE_PALETTE_SWATCHES`, `COLLABORATOR_PALETTE`), installed `lucide` & `@fontsource/inter`, normalized CSS & `layers-panel.ts` spacing/borders to the 4px grid (`ROW_HEIGHT = 32`, `1px` borders).
-- **Task in progress:** U2 — Color pass (apply light neutral graphite ramp + cobalt accent across `style.css` and PixiJS chrome, remove all blurs/glows/neon shadows).
-- **Files touched in Ad Hoc / Unslop:** `src/tokens.ts`, `src/style.css`, `src/ui/layers-panel.ts`, `package.json`, `package-lock.json`, `STATUS.md`.
+- **Last finished task:** U2 — Applied Light default neutral graphite palette (`#FAFAFA`/`#FFFFFF`/`#F4F4F5`) + single Cobalt accent (`#2563EB`) across `style.css`, Pixi grid/frames/notes/text/selection handles/snap guides, collaborator cursors, and swatches; removed all `backdrop-filter` blurs and neon glows.
+- **Task in progress:** U3 — Icons pass (replace custom toolbar SVGs, layers emoji/dingbats, undo/redo/close/caret glyphs with Lucide `16px` `1.5px`-stroke line icons).
+- **Files touched in Ad Hoc / Unslop:** `src/tokens.ts`, `src/style.css`, `src/main.ts`, `src/render/app.ts`, `src/render/shapes/*`, `src/tools/*`, `src/sync/awareness.ts`, `src/ui/palette.ts`, `src/ui/properties-panel.ts`, `src/ui/proof-panel.ts`, `src/ui/layers-panel.ts`, `STATUS.md`.
 - **Known bugs:** None observed.
-- **Next 3 tasks:** U2 (Color), U3 (Icons), U4 (Copy) → U8 (Motion & FPS verification).
+- **Next 3 tasks:** U3 (Icons), U4 (Copy), U5 (Type) → U8 (Motion & FPS verification).
 
 ## Task Table
 

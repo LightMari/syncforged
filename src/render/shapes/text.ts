@@ -10,7 +10,7 @@ export function createTextView(): ShapeView {
     fontSize: 20,
     lineHeight: 28,
     fontWeight: '500',
-    fill: 0xf8fafc,
+    fill: 0x171717,
     wordWrap: true,
     wordWrapWidth: 220,
     breakWords: true,
@@ -41,7 +41,7 @@ export function createTextView(): ShapeView {
       const key = `${w}|${h}|${fillHex}|${snap.fontSize}|${snap.fontWeight}|${snap.textAlign}`;
       if (key !== prevKey) {
         prevKey = key;
-        const ink = fillHex === 'none' ? 0xf8fafc : parseHexColor(fillHex, 0xf8fafc);
+        const ink = fillHex === 'none' ? 0x171717 : parseHexColor(fillHex, 0x171717);
         label.style.fill = ink;
         label.style.fontSize = snap.fontSize;
         label.style.lineHeight = Math.round(snap.fontSize * 1.35);

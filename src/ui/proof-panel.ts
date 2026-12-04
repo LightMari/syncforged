@@ -12,7 +12,7 @@ export interface ProofPanelHandle {
   destroy(): void;
 }
 
-const SPAWN_COLORS = ['#FFD34A', '#5CE0B8', '#7DA9FF', '#F57B68', '#C7A6FF'] as const;
+const SPAWN_COLORS = ['#FEF3C7', '#DBEAFE', '#DCFCE7', '#FCE7F3', '#EDE9FE'] as const;
 
 export function createProofPanel(
   host: HTMLElement,

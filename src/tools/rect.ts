@@ -33,7 +33,7 @@ export function createRectTool(ctx: ToolContext): ToolHandler {
       const y = Math.min(startY, worldY);
       const w = Math.max(4, Math.abs(worldX - startX));
       const h = Math.max(4, Math.abs(worldY - startY));
-      const color = parseHexColor(ctx.getActiveColor(), 0x7da9ff);
+      const color = parseHexColor(ctx.getActiveColor(), 0x2563eb);
       preview.clear();
       preview
         .roundRect(x, y, w, h, 8)

@@ -1,6 +1,7 @@
 import { Graphics } from 'pixi.js';
 import { createObject, getOrderedObjectIds, reparentObject } from '../doc/api.ts';
 import { objects, readObjectSnapshot } from '../doc/schema.ts';
+import { getThemeTokens } from '../tokens.ts';
 import type { ToolContext, ToolHandler } from './types.ts';
 
 const DEFAULT_W = 420;
@@ -33,11 +34,12 @@ export function createFrameTool(ctx: ToolContext): ToolHandler {
       const y = Math.min(startY, worldY);
       const w = Math.max(8, Math.abs(worldX - startX));
       const h = Math.max(8, Math.abs(worldY - startY));
+      const theme = getThemeTokens();
       preview.clear();
       preview
         .roundRect(x, y, w, h, 8)
-        .fill({ color: 0x1a1f2b, alpha: 0.55 })
-        .stroke({ color: 0x7da9ff, width: 2, alpha: 0.9 });
+        .fill({ color: theme.frameFillNum, alpha: 0.72 })
+        .stroke({ color: theme.selectionNum, width: 1.5, alpha: 0.9 });
     },
     onPointerUp(_e, worldX, worldY) {
       if (!drawing) return;
@@ -63,10 +65,10 @@ export function createFrameTool(ctx: ToolContext): ToolHandler {
         y,
         w,
         h,
-        color: '#4E5A75',
-        fill: '#1A1F2B',
-        stroke: '#4E5A75',
-        strokeWidth: 1.5,
+        color: '#D4D4D8',
+        fill: '#FFFFFF',
+        stroke: '#D4D4D8',
+        strokeWidth: 1,
         radius: 8,
         clipContent: true,
         createdBy: ctx.getUserName(),

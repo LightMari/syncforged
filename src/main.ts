@@ -45,7 +45,7 @@ async function bootstrap(): Promise<void> {
   const toolManager = createToolManager({
     canvasApp,
     scene,
-    initialColor: '#FFD34A',
+    initialColor: '#2563EB',
     getUserName: () => userController.getName(),
     openNoteEditor: (id) => noteEditor.open(id),
     closeNoteEditor: () => noteEditor.close(),

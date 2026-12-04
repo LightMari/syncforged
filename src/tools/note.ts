@@ -35,11 +35,12 @@ export function createNoteTool(ctx: ToolContext): ToolHandler {
       const h = Math.abs(worldY - startY);
       preview.clear();
       if (w > 8 || h > 8) {
-        const color = parseHexColor(ctx.getActiveColor(), 0xffd34a);
+        const noteColor = ctx.getActiveColor() === '#2563EB' ? '#FEF3C7' : ctx.getActiveColor();
+        const color = parseHexColor(noteColor, 0xfef3c7);
         preview
-          .roundRect(x, y, Math.max(80, w), Math.max(60, h), 10)
-          .fill({ color, alpha: 0.35 })
-          .stroke({ color, width: 2, alpha: 0.9 });
+          .roundRect(x, y, Math.max(80, w), Math.max(60, h), 8)
+          .fill({ color, alpha: 0.6 })
+          .stroke({ color: 0x171717, width: 1, alpha: 0.25 });
       }
     },
     onPointerUp(_e, worldX, worldY) {
@@ -56,13 +57,14 @@ export function createNoteTool(ctx: ToolContext): ToolHandler {
       const w = isClick ? DEFAULT_NOTE_W : Math.max(120, dx);
       const h = isClick ? DEFAULT_NOTE_H : Math.max(96, dy);
 
+      const noteColor = ctx.getActiveColor() === '#2563EB' ? '#FEF3C7' : ctx.getActiveColor();
       const id = createObject({
         type: 'note',
         x,
         y,
         w,
         h,
-        color: ctx.getActiveColor(),
+        color: noteColor,
         text: '',
         createdBy: ctx.getUserName(),
       });

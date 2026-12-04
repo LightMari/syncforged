@@ -17,7 +17,7 @@ export interface ShapeView {
   destroy(): void;
 }
 
-export function parseHexColor(hex: string, fallback = 0xffd34a): number {
+export function parseHexColor(hex: string, fallback = 0x2563eb): number {
   const clean = hex.trim().replace(/^#/, '');
   if (!/^[0-9a-fA-F]{6}$/.test(clean)) {
     return fallback;
@@ -28,11 +28,11 @@ export function parseHexColor(hex: string, fallback = 0xffd34a): number {
 export function getContrastInk(hex: string): number {
   const clean = hex.trim().replace(/^#/, '');
   if (!/^[0-9a-fA-F]{6}$/.test(clean)) {
-    return 0x111318;
+    return 0x171717;
   }
   const r = Number.parseInt(clean.slice(0, 2), 16) / 255;
   const g = Number.parseInt(clean.slice(2, 4), 16) / 255;
   const b = Number.parseInt(clean.slice(4, 6), 16) / 255;
   const luminance = 0.2126 * r + 0.7152 * g + 0.0722 * b;
-  return luminance > 0.48 ? 0x111318 : 0xf8fafc;
+  return luminance > 0.48 ? 0x171717 : 0xfafafa;
 }

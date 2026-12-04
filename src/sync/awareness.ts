@@ -4,6 +4,7 @@ import { doc } from '../doc/schema.ts';
 import type { CanvasApp } from '../render/app.ts';
 import type { SceneController } from '../render/scene.ts';
 import { getContrastInk, parseHexColor } from '../render/shapes/utils.ts';
+import { COLLABORATOR_PALETTE } from '../tokens.ts';
 
 export interface AwarenessUser {
   clientId: number;
@@ -23,16 +24,7 @@ export interface AwarenessController {
   destroy(): void;
 }
 
-const CURSOR_COLORS = [
-  '#5CE0B8',
-  '#7DA9FF',
-  '#F57B68',
-  '#FFD34A',
-  '#C7A6FF',
-  '#38BDF8',
-  '#FB7185',
-  '#A3E635',
-] as const;
+const CURSOR_COLORS = COLLABORATOR_PALETTE;
 
 const CURSOR_THROTTLE_MS = 35;
 
@@ -130,7 +122,7 @@ export function createAwarenessController(
     const users = getUsers();
     for (const user of users) {
       if (user.isLocal || user.selection.length === 0) continue;
-      const colorNum = parseHexColor(user.color, 0x5ce0b8);
+      const colorNum = parseHexColor(user.color, 0x2563eb);
       const inkNum = getContrastInk(user.color);
 
       for (const objId of user.selection) {
@@ -156,7 +148,7 @@ export function createAwarenessController(
               fontFamily: 'Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif',
               fontSize: 10.5,
               fontWeight: '700',
-              fill: 0x111318,
+              fill: 0xffffff,
             }),
           });
           selectionOverlay.addChild(bg);
@@ -207,7 +199,7 @@ export function createAwarenessController(
             fontFamily: 'Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif',
             fontSize: 12,
             fontWeight: '700',
-            fill: 0x111318,
+            fill: 0xffffff,
           }),
         });
         label.position.set(18, 17);
@@ -236,14 +228,14 @@ export function createAwarenessController(
         view.prevName = user.name;
         view.prevColor = user.color;
 
-        const colorNum = parseHexColor(user.color, 0x5ce0b8);
+        const colorNum = parseHexColor(user.color, 0x2563eb);
         const inkNum = getContrastInk(user.color);
 
         view.pointer.clear();
         view.pointer
           .poly([0, 0, 15, 7, 7, 15], true)
           .fill({ color: colorNum })
-          .stroke({ color: 0x111318, width: 1.75 });
+          .stroke({ color: 0xffffff, width: 1.5 });
 
         view.label.text = user.name;
         view.label.style.fill = inkNum;
@@ -254,7 +246,7 @@ export function createAwarenessController(
         view.pill
           .roundRect(12, 14, pillW, pillH, 999)
           .fill({ color: colorNum })
-          .stroke({ color: 0x111318, width: 1.5 });
+          .stroke({ color: 0xffffff, width: 1.5 });
       }
     }
 

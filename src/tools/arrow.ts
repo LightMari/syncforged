@@ -29,7 +29,7 @@ export function createArrowTool(ctx: ToolContext): ToolHandler {
     },
     onPointerMove(_e, worldX, worldY) {
       if (!drawing) return;
-      const color = parseHexColor(ctx.getActiveColor(), 0xf3f5f8);
+      const color = parseHexColor(ctx.getActiveColor(), 0x171717);
       preview.clear();
       preview
         .moveTo(startX, startY)

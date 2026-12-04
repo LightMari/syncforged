@@ -28,7 +28,7 @@ export function createStrokeView(): ShapeView {
       if (key === prevKey) return;
       prevKey = key;
 
-      const color = parseHexColor(strokeHex === 'none' ? snap.color : strokeHex, 0xffd34a);
+      const color = parseHexColor(strokeHex === 'none' ? snap.color : strokeHex, 0x171717);
       gfx.clear();
 
       if (pts.length < 2) return;

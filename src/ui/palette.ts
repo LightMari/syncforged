@@ -2,12 +2,12 @@ import { getObjectSnapshot, updateObject } from '../doc/api.ts';
 import type { ToolManager } from '../tools/manager.ts';
 
 export const PALETTE_COLORS = [
-  { hex: '#FFD34A', name: 'Amber' },
-  { hex: '#5CE0B8', name: 'Teal' },
-  { hex: '#7DA9FF', name: 'Blue' },
-  { hex: '#F57B68', name: 'Coral' },
-  { hex: '#C7A6FF', name: 'Lavender' },
-  { hex: '#F8FAFC', name: 'White' },
+  { hex: '#FEF3C7', name: 'Butter' },
+  { hex: '#DBEAFE', name: 'Sky' },
+  { hex: '#DCFCE7', name: 'Sage' },
+  { hex: '#FCE7F3', name: 'Rose' },
+  { hex: '#2563EB', name: 'Cobalt' },
+  { hex: '#171717', name: 'Graphite' },
 ] as const;
 
 export interface ColorPaletteHandle {

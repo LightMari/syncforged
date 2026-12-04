@@ -1,5 +1,6 @@
 import { Container, Graphics, Text, TextStyle } from 'pixi.js';
 import type { CanvasObjectSnapshot } from '../../doc/schema.ts';
+import { getThemeTokens } from '../../tokens.ts';
 import { parseHexColor, type ShapeView } from './utils.ts';
 
 export interface FrameShapeView extends ShapeView {
@@ -15,7 +16,7 @@ export function createFrameView(): FrameShapeView {
       fontFamily: 'Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif',
       fontSize: 12,
       fontWeight: '600',
-      fill: 0x9aa6bf,
+      fill: getThemeTokens().frameLabelNum,
     }),
   });
   label.position.set(2, -20);
@@ -50,12 +51,13 @@ export function createFrameView(): FrameShapeView {
 
       bg.clear();
       bg.roundRect(0, 0, w, h, r);
+      const theme = getThemeTokens();
       if (snap.fill !== 'none') {
-        bg.fill({ color: parseHexColor(snap.fill, 0x1a1f2b), alpha: 0.92 });
+        bg.fill({ color: parseHexColor(snap.fill, theme.frameFillNum), alpha: 0.96 });
       }
       if (snap.stroke !== 'none' && snap.strokeWidth > 0) {
         bg.stroke({
-          color: parseHexColor(snap.stroke, 0x4e5a75),
+          color: parseHexColor(snap.stroke, theme.frameStrokeNum),
           width: snap.strokeWidth,
           alpha: 0.95,
         });

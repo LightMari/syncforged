@@ -19,7 +19,7 @@ export interface PropertiesPanelHandle {
   destroy(): void;
 }
 
-const QUICK_SWATCHES = ['#FFD34A', '#5CE0B8', '#7DA9FF', '#F57B68', '#C7A6FF', '#F8FAFC', '#1A1F2B'];
+const QUICK_SWATCHES = ['#FEF3C7', '#DBEAFE', '#DCFCE7', '#FCE7F3', '#2563EB', '#171717', '#FFFFFF'];
 const RECENT_COLORS_KEY = 'syncforge:recent-colors';
 
 function loadRecentColors(): string[] {
@@ -117,7 +117,7 @@ export function createPropertiesPanel(
         </div>
         <div class="sf-color-row">
           <input type="color" class="sf-color-picker" data-field="fill-picker" />
-          <input type="text" class="sf-prop-input sf-hex-input" data-field="fill" placeholder="#FFD34A or none" />
+          <input type="text" class="sf-prop-input sf-hex-input" data-field="fill" placeholder="#FEF3C7 or none" />
         </div>
         <div class="sf-mini-swatches" data-role="fill-swatches"></div>
       </div>
@@ -129,7 +129,7 @@ export function createPropertiesPanel(
         </div>
         <div class="sf-color-row">
           <input type="color" class="sf-color-picker" data-field="stroke-picker" />
-          <input type="text" class="sf-prop-input sf-hex-input" data-field="stroke" placeholder="#7DA9FF or none" />
+          <input type="text" class="sf-prop-input sf-hex-input" data-field="stroke" placeholder="#2563EB or none" />
           <label class="sf-num-field sf-num-w"><input type="number" min="0" max="40" step="0.5" data-field="strokeWidth" /></label>
         </div>
       </div>

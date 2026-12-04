@@ -33,7 +33,7 @@ export function createEllipseTool(ctx: ToolContext): ToolHandler {
       const y = Math.min(startY, worldY);
       const w = Math.max(4, Math.abs(worldX - startX));
       const h = Math.max(4, Math.abs(worldY - startY));
-      const color = parseHexColor(ctx.getActiveColor(), 0x5ce0b8);
+      const color = parseHexColor(ctx.getActiveColor(), 0x2563eb);
       preview.clear();
       preview
         .ellipse(x + w / 2, y + h / 2, w / 2, h / 2)

@@ -72,7 +72,7 @@ export function createArrowView(withArrowHead = true): ShapeView {
       if (key === prevKey) return;
       prevKey = key;
 
-      const color = parseHexColor(strokeHex === 'none' ? snap.color : strokeHex, 0xf3f5f8);
+      const color = parseHexColor(strokeHex === 'none' ? snap.color : strokeHex, 0x171717);
       gfx.clear();
 
       const dx = x2 - x1;

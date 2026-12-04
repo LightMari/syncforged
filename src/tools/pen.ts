@@ -15,7 +15,7 @@ export function createPenTool(ctx: ToolContext): ToolHandler {
   function redrawPreview(): void {
     preview.clear();
     if (points.length < 2) return;
-    const color = parseHexColor(ctx.getActiveColor(), 0xffd34a);
+    const color = parseHexColor(ctx.getActiveColor(), 0x171717);
     if (points.length === 2) {
       preview.circle(points[0], points[1], 2.25).fill({ color, alpha: 0.95 });
       return;

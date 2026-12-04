@@ -1,4 +1,5 @@
 import { Application, Container, Graphics } from 'pixi.js';
+import { getThemeTokens } from '../tokens.ts';
 
 export interface CameraState {
   x: number;
@@ -37,9 +38,10 @@ const GRID_SPACING = 32;
 
 export async function createCanvasApp(host: HTMLElement): Promise<CanvasApp> {
   const app = new Application();
+  const theme = getThemeTokens();
   await app.init({
     resizeTo: host,
-    background: '#111318',
+    background: theme.bgCanvas,
     antialias: true,
     resolution: Math.min(window.devicePixelRatio || 1, 2),
     autoDensity: true,
@@ -111,7 +113,7 @@ export async function createCanvasApp(host: HTMLElement): Promise<CanvasApp> {
     for (let y = startY; y <= h; y += screenStep) {
       gridLayer.moveTo(0, y).lineTo(w, y);
     }
-    gridLayer.stroke({ color: 0x1e2431, width: 1, alpha: 0.75 });
+    gridLayer.stroke({ color: getThemeTokens().gridMinorNum, width: 1, alpha: 0.7 });
 
     if (majorScreenStep >= 48) {
       const majorStartX = ((camX % majorScreenStep) + majorScreenStep) % majorScreenStep;
@@ -122,7 +124,7 @@ export async function createCanvasApp(host: HTMLElement): Promise<CanvasApp> {
       for (let y = majorStartY; y <= h; y += majorScreenStep) {
         gridLayer.moveTo(0, y).lineTo(w, y);
       }
-      gridLayer.stroke({ color: 0x2b3346, width: 1, alpha: 0.9 });
+      gridLayer.stroke({ color: getThemeTokens().gridMajorNum, width: 1, alpha: 0.85 });
     }
 
     // Subtle origin crosshair so users always have a spatial anchor
@@ -132,7 +134,7 @@ export async function createCanvasApp(host: HTMLElement): Promise<CanvasApp> {
         .lineTo(camX + 10, camY)
         .moveTo(camX, camY - 10)
         .lineTo(camX, camY + 10)
-        .stroke({ color: 0x4f5b75, width: 1.5, alpha: 0.85 });
+        .stroke({ color: getThemeTokens().gridOriginNum, width: 1, alpha: 0.9 });
     }
   }
 

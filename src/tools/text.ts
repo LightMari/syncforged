@@ -33,7 +33,7 @@ export function createTextTool(ctx: ToolContext): ToolHandler {
       const y = Math.min(startY, worldY);
       const w = Math.max(40, Math.abs(worldX - startX));
       const h = Math.max(28, Math.abs(worldY - startY));
-      const color = parseHexColor(ctx.getActiveColor(), 0xf8fafc);
+      const color = parseHexColor(ctx.getActiveColor(), 0x171717);
       preview.clear();
       preview.rect(x, y, w, h).stroke({ color, width: 1.5, alpha: 0.75 });
     },
@@ -51,7 +51,7 @@ export function createTextTool(ctx: ToolContext): ToolHandler {
       const w = isClick ? DEFAULT_TEXT_W : Math.max(80, dx);
       const h = isClick ? DEFAULT_TEXT_H : Math.max(36, dy);
 
-      const textColor = '#F8FAFC';
+      const textColor = '#171717';
       const id = createObject({
         type: 'text',
         x,
