@@ -1,11 +1,11 @@
 # STATUS (agents update this after every task)
 
 ## RESUME POINT
-- **Last finished task:** F8 — Added P1 Figma extras (Align Left/Center/Right/Top/Middle/Bottom, Distribute H/V, Export PNG 1×/2× via Pixi extract, Grid toggle button), removed `backdrop-filter` overhead on side panels, verified two-window snapping, remote selection outlines, `Ctrl+D`/`Ctrl+A`/Align sync, and 500-object FPS in Chrome, and ticked `FIGMA_FEATURES.md`.
-- **Task in progress:** None — all Step 1 (`A1`–`A9`), Step 2 (`O1`–`O11`), Room Create/Join/Invite, and Figma Features (`F1`–`F8`) are complete and verified.
-- **Files touched in Figma features:** `src/doc/schema.ts`, `src/doc/api.ts`, `ARCHITECTURE.md`, `src/render/app.ts`, `src/render/scene.ts`, `src/render/shapes/*`, `src/tools/*`, `src/sync/awareness.ts`, `src/ui/toolbar.ts`, `src/ui/palette.ts`, `src/ui/text-editor.ts`, `src/ui/properties-panel.ts`, `src/ui/layers-panel.ts`, `src/ui/status-bar.ts`, `src/style.css`, `src/main.ts`, `FIGMA_FEATURES.md`, `STATUS.md`.
+- **Last finished task:** H1 — Built `Transport` abstraction (`src/sync/transport/types.ts`, `src/sync/transport/websocket.ts`) and `createAdhocProvider` (`src/sync/adhocProvider.ts`) using `y-protocols/sync` + `y-protocols/awareness` with per-transport origin tokens (no echo loops), plus updated status chip (`Cloud` / `Ad Hoc (n peers)` / `Offline`) and `Ad Hoc` button in `src/ui/status-bar.ts`.
+- **Task in progress:** H2 — Mode A (`src/sync/transport/broadcast.ts`: BroadcastChannel transport for same-device tabs) + verify with server stopped.
+- **Files touched in Ad Hoc Mode:** `package.json`, `package-lock.json`, `src/sync/transport/types.ts`, `src/sync/transport/websocket.ts`, `src/sync/adhocProvider.ts`, `src/ui/status-bar.ts`, `src/style.css`, `src/main.ts`, `STATUS.md`.
 - **Known bugs:** None observed.
-- **Next tasks:** Optional `git push origin main` (if pushing latest Figma features to GitHub) and headed GPU demo prep.
+- **Next 3 tasks:** H2 (Mode A BroadcastChannel), H3 (Mode B `npm run host` LAN server + `/api/info`), H4 (`src/ui/adhocPanel.ts`).
 
 ## Task Table
 

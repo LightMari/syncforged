@@ -15,6 +15,7 @@ import { createRoomModal, type RoomModalHandle } from './ui/room-modal.ts';
 import { createPropertiesPanel } from './ui/properties-panel.ts';
 import { createLayersPanel } from './ui/layers-panel.ts';
 import { createSyncProvider, type SyncController } from './sync/provider.ts';
+import { createAdhocProvider, type AdhocProvider } from './sync/adhocProvider.ts';
 import { bindUndoShortcuts, undoController, type UndoController } from './doc/undo.ts';
 import { doc, objects, order, localOrigin } from './doc/schema.ts';
 
@@ -26,6 +27,7 @@ async function bootstrap(): Promise<void> {
   const roomId = params.get('room')?.trim() || 'demo';
 
   const sync = createSyncProvider(roomId);
+  const adhoc = createAdhocProvider(doc, sync.awareness);
   const canvasApp = await createCanvasApp(host);
 
   // Render from IndexedDB as soon as local persistence hydrates (never wait for network)
@@ -56,6 +58,12 @@ async function bootstrap(): Promise<void> {
   sync.onStatusChange((status) => {
     statusBar.setConnectionStatus(status);
     statusBar.setOfflineMode(sync.isManuallyOffline());
+  });
+  adhoc.onStateChange((state) => {
+    statusBar.setAdhocInfo({
+      active: state.mode !== 'offline',
+      peerCount: state.connectedCount,
+    });
   });
   statusBar.onToggleOffline((wantOffline) => {
     if (wantOffline) sync.goOffline();
@@ -98,6 +106,7 @@ async function bootstrap(): Promise<void> {
       order: typeof order;
       localOrigin: typeof localOrigin;
       sync: SyncController;
+      adhoc: AdhocProvider;
       awareness: AwarenessController;
       undo: UndoController;
       canvasApp: typeof canvasApp;
@@ -115,6 +124,7 @@ async function bootstrap(): Promise<void> {
     order,
     localOrigin,
     sync,
+    adhoc,
     awareness,
     undo: undoController,
     canvasApp,

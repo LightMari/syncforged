@@ -4,12 +4,20 @@ import type { UserNameController } from './name-prompt.ts';
 
 export type ConnectionStatus = 'online' | 'offline' | 'syncing' | 'local';
 
+export interface AdhocChipInfo {
+  active: boolean;
+  peerCount: number;
+  label?: string;
+}
+
 export interface StatusBarHandle {
   setConnectionStatus(status: ConnectionStatus): void;
+  setAdhocInfo(info: AdhocChipInfo): void;
   setOfflineMode(offline: boolean): void;
   setManagedBySync(managed: boolean): void;
   onToggleOffline(listener: (wantOffline: boolean) => void): () => void;
   onRoomClick(listener: () => void): () => void;
+  onAdhocClick(listener: () => void): () => void;
   getRoomId(): string;
   getRightGroupElement(): HTMLElement;
   destroy(): void;
@@ -57,7 +65,10 @@ export function createStatusBar(
       <span class="sf-status-dot"></span>
       <span data-role="status-label">Local Only</span>
     </span>
-    <button type="button" class="sf-offline-btn" data-role="offline-toggle" title="Disconnect/reconnect WebSocket sync while keeping local edits">
+    <button type="button" class="sf-adhoc-btn" data-role="adhoc-toggle" title="PSP-style Ad Hoc offline collaboration (Same-device, LAN Host, or WebRTC P2P)">
+      Ad Hoc
+    </button>
+    <button type="button" class="sf-offline-btn" data-role="offline-toggle" title="Disconnect/reconnect Cloud WebSocket sync while keeping local edits">
       Go offline
     </button>
   `;
@@ -75,12 +86,16 @@ export function createStatusBar(
   const usernameEl = rightGroup.querySelector<HTMLElement>('[data-role="username"]')!;
   const statusChip = rightGroup.querySelector<HTMLElement>('[data-role="status"]')!;
   const statusLabel = rightGroup.querySelector<HTMLElement>('[data-role="status-label"]')!;
+  const adhocBtn = rightGroup.querySelector<HTMLButtonElement>('[data-role="adhoc-toggle"]')!;
   const offlineBtn = rightGroup.querySelector<HTMLButtonElement>('[data-role="offline-toggle"]')!;
 
   let isOffline = false;
   let managedBySync = false;
+  let lastCloudStatus: ConnectionStatus = 'local';
+  let adhocInfo: AdhocChipInfo = { active: false, peerCount: 0 };
   const offlineListeners = new Set<(wantOffline: boolean) => void>();
   const roomClickListeners = new Set<() => void>();
+  const adhocClickListeners = new Set<() => void>();
 
   roomNameEl.textContent = roomId;
 
@@ -98,13 +113,48 @@ export function createStatusBar(
     usernameEl.textContent = name;
   }
 
-  function setConnectionStatus(status: ConnectionStatus): void {
-    statusChip.classList.remove('is-online', 'is-offline', 'is-syncing', 'is-local');
-    statusChip.classList.add(`is-${status}`);
-    if (status === 'online') statusLabel.textContent = 'Online';
-    else if (status === 'offline') statusLabel.textContent = 'Offline';
-    else if (status === 'syncing') statusLabel.textContent = 'Syncing…';
+  function renderStatusChip(): void {
+    statusChip.classList.remove('is-online', 'is-offline', 'is-syncing', 'is-local', 'is-adhoc');
+    adhocBtn.classList.toggle('is-active', adhocInfo.active);
+    adhocBtn.classList.toggle('has-peers', adhocInfo.peerCount > 0);
+
+    const peerWord = adhocInfo.peerCount === 1 ? 'peer' : 'peers';
+
+    if (lastCloudStatus === 'online' && adhocInfo.active && adhocInfo.peerCount > 0) {
+      statusChip.classList.add('is-online');
+      statusLabel.textContent = `Cloud + Ad Hoc (${adhocInfo.peerCount})`;
+      return;
+    }
+
+    if (lastCloudStatus === 'online') {
+      statusChip.classList.add('is-online');
+      statusLabel.textContent = 'Cloud';
+      return;
+    }
+
+    if (adhocInfo.active) {
+      statusChip.classList.add('is-adhoc');
+      statusLabel.textContent =
+        adhocInfo.peerCount > 0
+          ? `Ad Hoc (${adhocInfo.peerCount} ${peerWord})`
+          : 'Ad Hoc (waiting)';
+      return;
+    }
+
+    statusChip.classList.add(`is-${lastCloudStatus}`);
+    if (lastCloudStatus === 'offline') statusLabel.textContent = 'Offline';
+    else if (lastCloudStatus === 'syncing') statusLabel.textContent = 'Syncing…';
     else statusLabel.textContent = 'Local Only';
+  }
+
+  function setConnectionStatus(status: ConnectionStatus): void {
+    lastCloudStatus = status;
+    renderStatusChip();
+  }
+
+  function setAdhocInfo(info: AdhocChipInfo): void {
+    adhocInfo = info;
+    renderStatusChip();
   }
 
   function setOfflineMode(offline: boolean): void {
@@ -133,6 +183,12 @@ export function createStatusBar(
     userController.prompt(true);
   });
 
+  adhocBtn.addEventListener('click', () => {
+    for (const listener of adhocClickListeners) {
+      listener();
+    }
+  });
+
   offlineBtn.addEventListener('click', () => {
     const nextOffline = !isOffline;
     setOfflineMode(nextOffline);
@@ -154,6 +210,7 @@ export function createStatusBar(
 
   return {
     setConnectionStatus,
+    setAdhocInfo,
     setOfflineMode,
     setManagedBySync(managed: boolean) {
       managedBySync = managed;
@@ -165,6 +222,10 @@ export function createStatusBar(
     onRoomClick(listener) {
       roomClickListeners.add(listener);
       return () => roomClickListeners.delete(listener);
+    },
+    onAdhocClick(listener) {
+      adhocClickListeners.add(listener);
+      return () => adhocClickListeners.delete(listener);
     },
     getRoomId: () => roomId,
     getRightGroupElement: () => rightGroup,

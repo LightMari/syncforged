@@ -205,6 +205,44 @@ body,
   border-color: rgba(245, 123, 104, 0.45);
 }
 
+.sf-status-chip.is-adhoc {
+  background: rgba(255, 211, 74, 0.16);
+  color: var(--sf-accent);
+  border-color: rgba(255, 211, 74, 0.5);
+}
+
+.sf-status-chip.is-adhoc .sf-status-dot {
+  animation: sf-pulse 1.5s infinite ease-in-out;
+}
+
+@keyframes sf-pulse {
+  0%, 100% { opacity: 1; transform: scale(1); }
+  50% { opacity: 0.45; transform: scale(1.25); }
+}
+
+.sf-adhoc-btn {
+  appearance: none;
+  padding: 6px 11px;
+  border-radius: 9px;
+  border: 1.5px solid var(--sf-border);
+  background: var(--sf-surface-elevated);
+  color: var(--sf-text);
+  font-size: 12.5px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.sf-adhoc-btn:hover {
+  border-color: var(--sf-accent);
+  color: var(--sf-accent);
+}
+
+.sf-adhoc-btn.is-active {
+  background: rgba(255, 211, 74, 0.2);
+  border-color: var(--sf-accent);
+  color: var(--sf-accent);
+}
+
 .sf-offline-btn {
   appearance: none;
   padding: 6px 12px;
