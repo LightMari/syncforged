@@ -343,10 +343,10 @@ textarea {
   display: flex;
   align-items: center;
   gap: 8px;
-  padding: 8px;
+  padding: 6px 8px;
   background: var(--sf-surface);
   border: 1px solid var(--sf-border);
-  border-radius: 16px;
+  border-radius: 12px;
   box-shadow: var(--sf-shadow-floating);
   max-width: calc(100vw - 32px);
 }
@@ -354,24 +354,30 @@ textarea {
 .sf-tool-group {
   display: flex;
   align-items: center;
-  gap: 4px;
+  gap: 2px;
 }
 
 .sf-tool-btn {
   appearance: none;
+  position: relative;
   display: inline-flex;
   align-items: center;
-  gap: 4px;
+  justify-content: center;
+  width: 36px;
   height: 36px;
-  padding: 0 8px;
+  padding: 0;
   border-radius: 8px;
   border: 1px solid transparent;
   background: transparent;
-  color: var(--sf-text);
+  color: var(--sf-text-secondary);
   font-size: 13px;
   font-weight: 500;
   cursor: pointer;
   transition: background 0.12s ease, border-color 0.12s ease, color 0.12s ease, transform 0.08s ease;
+}
+
+.sf-tool-label {
+  display: none;
 }
 
 .sf-tool-btn:hover {
@@ -402,20 +408,25 @@ textarea {
 }
 
 .sf-kbd {
+  position: absolute;
+  bottom: 2px;
+  right: 3px;
   font-family: var(--sf-font-mono);
-  font-size: 11px;
+  font-size: 9px;
   font-weight: 500;
-  padding: 2px 4px;
-  border-radius: 4px;
-  background: var(--sf-surface-elevated);
-  border: 1px solid var(--sf-border);
-  color: var(--sf-text-secondary);
+  line-height: 1;
+  padding: 0;
+  border-radius: 0;
+  background: transparent;
+  border: none;
+  color: var(--sf-text-muted);
+  pointer-events: none;
 }
 
 .sf-tool-btn.is-active .sf-kbd {
-  background: rgba(255, 255, 255, 0.2);
-  border-color: rgba(255, 255, 255, 0.25);
-  color: #FFFFFF;
+  background: transparent;
+  border: none;
+  color: rgba(255, 255, 255, 0.85);
 }
 
 .sf-dock-divider {
@@ -524,12 +535,12 @@ textarea {
 }
 
 .sf-empty-card {
-  max-width: 480px;
+  max-width: 440px;
   padding: 24px;
-  border-radius: 16px;
-  background: var(--sf-surface);
-  border: 1px solid var(--sf-border);
-  box-shadow: var(--sf-shadow-floating);
+  border-radius: 12px;
+  background: transparent;
+  border: none;
+  box-shadow: none;
   text-align: center;
 }
 
@@ -841,6 +852,23 @@ textarea {
   align-items: center;
 }
 
+.sf-users-avatar {
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  border: 1.5px solid var(--sf-surface);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1;
+}
+
+.sf-users-dots .sf-users-avatar + .sf-users-avatar {
+  margin-left: -6px;
+}
+
 .sf-users-dot {
   width: 8px;
   height: 8px;
@@ -1105,7 +1133,7 @@ textarea {
 .sf-inspector {
   position: fixed;
   top: 64px;
-  bottom: 80px;
+  bottom: 16px;
   z-index: 18;
   width: 256px;
   display: flex;
@@ -1123,6 +1151,7 @@ textarea {
 
 .sf-left-panel {
   left: 16px;
+  width: 240px;
 }
 
 .sf-panel-head {

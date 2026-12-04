@@ -1,11 +1,11 @@
 # STATUS (agents update this after every task)
 
 ## RESUME POINT
-- **Last finished task:** U5 — Bundled offline self-hosted `@fontsource/inter` (weights `400`, `500`, `600`) in `src/main.ts`, replaced `700`/`800` weights, dropped all `text-transform: uppercase` + wide label tracking, enforced `tabular-nums` on figures, and raised panel/control typography onto a crisp `12px`/`13px`/`14px` scale.
-- **Task in progress:** U6 — Layout pass (compact bottom dock icon+keycap proportions inside `256px` side panels, clean empty-canvas prompt without floating card box, responsive inspector proportions).
-- **Files touched in Ad Hoc / Unslop:** `src/tokens.ts`, `src/style.css`, `src/main.ts`, `src/sync/awareness.ts`, `STATUS.md`.
+- **Last finished task:** U6 — Compacted bottom dock into 36×36 icon buttons with corner keycaps so `Layers` (`240px`) and `Properties` (`256px`) extend cleanly to `bottom: 16px`, removed bordered floating card from empty canvas, and upgraded collaborator dots in `user-list.ts` to stacked `20px` initialed avatars.
+- **Task in progress:** U7 — Details pass (nested corner radii `outer − padding`, accessible keyboard `:focus-visible` rings, consistent control radii and table/row states).
+- **Files touched in Ad Hoc / Unslop:** `src/tokens.ts`, `src/style.css`, `src/ui/user-list.ts`, `STATUS.md`.
 - **Known bugs:** None observed.
-- **Next 3 tasks:** U6 (Layout), U7 (Details — nested radii, keycaps, focus rings), U8 (Motion, README credit, live verification & 500-obj FPS).
+- **Next 3 tasks:** U7 (Details), U8 (Motion, README `@heydamir` credit, full two-window verification & 500-obj FPS benchmark).
 
 ## Task Table
 

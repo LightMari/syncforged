@@ -1,4 +1,5 @@
 import type { AwarenessController, AwarenessUser } from '../sync/awareness.ts';
+import { getContrastInk } from '../render/shapes/utils.ts';
 
 export interface UserListOptions {
   roomId: string;
@@ -41,8 +42,12 @@ export function createUserList(
     dotsEl.innerHTML = '';
     for (const u of users.slice(0, 4)) {
       const dot = document.createElement('span');
-      dot.className = 'sf-users-dot';
+      dot.className = 'sf-users-avatar';
       dot.style.backgroundColor = u.color;
+      const inkHex = `#${getContrastInk(u.color).toString(16).padStart(6, '0')}`;
+      dot.style.color = inkHex;
+      dot.title = u.isLocal ? `${u.name} (you)` : u.name;
+      dot.textContent = (u.name.trim()[0] || '?').toUpperCase();
       dotsEl.appendChild(dot);
     }
 
