@@ -553,6 +553,139 @@ body,
   filter: brightness(1.06);
 }
 
+/* Hash chip & Proof panel */
+.sf-hash-chip {
+  appearance: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 10px;
+  border-radius: 999px;
+  border: 1px solid var(--sf-border);
+  background: var(--sf-surface-elevated);
+  color: var(--sf-text);
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.sf-hash-chip:hover,
+.sf-hash-chip.is-open {
+  border-color: var(--sf-accent);
+}
+
+.sf-hash-label {
+  color: var(--sf-text-muted);
+}
+
+.sf-hash-chip code {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--sf-accent);
+}
+
+.sf-proof-panel {
+  position: fixed;
+  top: 66px;
+  right: 16px;
+  z-index: 25;
+  width: 296px;
+  padding: 14px 16px;
+  border-radius: 14px;
+  background: var(--sf-surface);
+  border: 1.5px solid var(--sf-border);
+  box-shadow: var(--sf-shadow);
+  backdrop-filter: blur(12px);
+}
+
+.sf-proof-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 10px;
+  font-size: 13.5px;
+}
+
+.sf-proof-close {
+  appearance: none;
+  border: none;
+  background: transparent;
+  color: var(--sf-text-muted);
+  font-size: 18px;
+  line-height: 1;
+  cursor: pointer;
+  padding: 2px 6px;
+}
+
+.sf-proof-close:hover {
+  color: var(--sf-text);
+}
+
+.sf-proof-grid {
+  display: grid;
+  grid-template-columns: 112px 1fr;
+  gap: 6px 10px;
+  margin: 0 0 12px;
+  font-size: 12.5px;
+}
+
+.sf-proof-grid dt {
+  color: var(--sf-text-muted);
+}
+
+.sf-proof-grid dd {
+  margin: 0;
+  text-align: right;
+  font-weight: 700;
+  color: var(--sf-text);
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.sf-proof-grid code {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 11.5px;
+  color: var(--sf-accent);
+}
+
+.sf-proof-grid dd.has-pending {
+  color: var(--sf-danger);
+}
+
+.sf-proof-actions {
+  display: flex;
+  gap: 8px;
+}
+
+.sf-proof-btn {
+  appearance: none;
+  flex: 1;
+  padding: 7px 10px;
+  border-radius: 9px;
+  border: 1px solid var(--sf-border);
+  background: var(--sf-surface-elevated);
+  color: var(--sf-text);
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.sf-proof-btn:hover {
+  border-color: var(--sf-info);
+}
+
+.sf-proof-btn-accent {
+  background: rgba(255, 211, 74, 0.16);
+  border-color: rgba(255, 211, 74, 0.45);
+  color: var(--sf-accent);
+}
+
+.sf-proof-btn-accent:hover {
+  background: rgba(255, 211, 74, 0.25);
+  border-color: var(--sf-accent);
+}
+
 @media (max-width: 960px) {
   .sf-tool-label,
   .sf-kbd {

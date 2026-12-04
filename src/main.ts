@@ -8,6 +8,7 @@ import { createNoteTextEditor } from './ui/text-editor.ts';
 import { createUserNameController } from './ui/name-prompt.ts';
 import { createStatusBar } from './ui/status-bar.ts';
 import { createEmptyHint } from './ui/empty-hint.ts';
+import { createProofPanel, type ProofPanelHandle } from './ui/proof-panel.ts';
 import { createSyncProvider, type SyncController } from './sync/provider.ts';
 import { bindUndoShortcuts, undoController, type UndoController } from './doc/undo.ts';
 import { doc, objects, order, localOrigin } from './doc/schema.ts';
@@ -54,6 +55,15 @@ async function bootstrap(): Promise<void> {
     else sync.goOnline();
   });
 
+  const proofPanel = createProofPanel(
+    document.body,
+    statusBar.getRightGroupElement(),
+    canvasApp,
+    scene,
+    sync,
+    () => userController.getName()
+  );
+
   createEmptyHint(document.body, scene);
 
   (window as unknown as {
@@ -69,6 +79,7 @@ async function bootstrap(): Promise<void> {
       tools: typeof toolManager;
       noteEditor: typeof noteEditor;
       statusBar: typeof statusBar;
+      proofPanel: ProofPanelHandle;
       userController: typeof userController;
     };
   }).__syncforge = {
@@ -83,6 +94,7 @@ async function bootstrap(): Promise<void> {
     tools: toolManager,
     noteEditor,
     statusBar,
+    proofPanel,
     userController,
   };
 }
