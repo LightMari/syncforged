@@ -36,7 +36,12 @@ Tagline: *One shared canvas. Keep collaborating even when the network disappears
 Code compiles with no TS errors, behavior verified manually in two browser windows (or via test), `STATUS.md` updated, committed.
 
 ## Agent workflow (SEQUENTIAL — one agent at a time, single `main` branch)
-- **Step 1 — Antigravity** builds the app foundation: scaffold, `src/doc` schema + api (local Yjs doc), canvas, tools, UI. It must work as a single-user app. When done it writes `HANDOFF.md`.
-- **Step 2 — opencode** reads `HANDOFF.md`, then adds sync, offline persistence, presence, per-user undo, tests, performance and proof tooling, and fixes bugs.
-- Only one agent works at a time, so no merge conflicts. Do not start Step 2 until Step 1 is committed and `HANDOFF.md` exists.
-- Each agent may edit any file it needs, but must not break the contract in `src/doc/schema.ts` / `src/doc/api.ts` without updating `ARCHITECTURE.md`.
+- Antigravity built the single-user foundation (A1–A9 done, `HANDOFF.md` exists).
+- **Antigravity continues with tasks O1–O11** from `TASKS.md` while its tokens last. When tokens run out, the user switches to **opencode**, which resumes from the exact same task list.
+- Only one agent works at a time. Never run both together.
+
+## Token-limit safety (CRITICAL — the agent can be cut off at any moment)
+After EVERY finished task (and every ~15 minutes of work):
+1. Commit all work: `git add -A && git commit -m "O<id>: <summary>"`.
+2. Update the **RESUME POINT** section at the top of `STATUS.md`: last finished task, the task in progress and exactly what is left in it, files touched, how to run, known bugs, next 3 tasks.
+Never leave the repo in a broken or uncommitted state at the end of a task. Work in small steps so a cut-off loses almost nothing.
