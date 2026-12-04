@@ -146,8 +146,8 @@ export function createAwarenessController(
             text: '',
             style: new TextStyle({
               fontFamily: 'Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif',
-              fontSize: 10.5,
-              fontWeight: '700',
+              fontSize: 11,
+              fontWeight: '600',
               fill: 0xffffff,
             }),
           });
@@ -198,7 +198,7 @@ export function createAwarenessController(
           style: new TextStyle({
             fontFamily: 'Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif',
             fontSize: 12,
-            fontWeight: '700',
+            fontWeight: '500',
             fill: 0xffffff,
           }),
         });

@@ -1,3 +1,6 @@
+import '@fontsource/inter/400.css';
+import '@fontsource/inter/500.css';
+import '@fontsource/inter/600.css';
 import './style.css';
 import { createCanvasApp } from './render/app.ts';
 import { createSceneController } from './render/scene.ts';

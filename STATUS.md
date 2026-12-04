@@ -1,11 +1,11 @@
 # STATUS (agents update this after every task)
 
 ## RESUME POINT
-- **Last finished task:** U4 — Tightened UI copy across `status-bar.ts` (`Online`/`Syncing`/`Offline`/`Ad Hoc · n`), `empty-hint.ts`, `name-prompt.ts`, `room-modal.ts`, `adhocPanel.ts`, `webrtc.ts`, `properties-panel.ts` (removed exclamation marks, trailing periods on labels/hints, and shouty badge copy).
-- **Task in progress:** U5 — Type pass (import self-hosted `@fontsource/inter` 400/500/600 weights for offline use, set `tabular-nums`, remove uppercase wide tracking and `700`/`800` weights, enforce readable sizes `>=12–13px`).
-- **Files touched in Ad Hoc / Unslop:** `src/tokens.ts`, `src/style.css`, `src/ui/icons.ts`, `src/ui/status-bar.ts`, `src/ui/empty-hint.ts`, `src/ui/name-prompt.ts`, `src/ui/room-modal.ts`, `src/ui/adhocPanel.ts`, `src/sync/transport/webrtc.ts`, `src/ui/properties-panel.ts`, `STATUS.md`.
+- **Last finished task:** U5 — Bundled offline self-hosted `@fontsource/inter` (weights `400`, `500`, `600`) in `src/main.ts`, replaced `700`/`800` weights, dropped all `text-transform: uppercase` + wide label tracking, enforced `tabular-nums` on figures, and raised panel/control typography onto a crisp `12px`/`13px`/`14px` scale.
+- **Task in progress:** U6 — Layout pass (compact bottom dock icon+keycap proportions inside `256px` side panels, clean empty-canvas prompt without floating card box, responsive inspector proportions).
+- **Files touched in Ad Hoc / Unslop:** `src/tokens.ts`, `src/style.css`, `src/main.ts`, `src/sync/awareness.ts`, `STATUS.md`.
 - **Known bugs:** None observed.
-- **Next 3 tasks:** U5 (Type), U6 (Layout), U7 (Details) → U8 (Motion & FPS verification).
+- **Next 3 tasks:** U6 (Layout), U7 (Details — nested radii, keycaps, focus rings), U8 (Motion, README credit, live verification & 500-obj FPS).
 
 ## Task Table
 
