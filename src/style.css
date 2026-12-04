@@ -1000,11 +1000,10 @@ body,
   width: 256px;
   display: flex;
   flex-direction: column;
-  background: var(--sf-surface);
+  background: rgba(24, 28, 38, 0.96);
   border: 1.5px solid var(--sf-border);
   border-radius: 14px;
   box-shadow: var(--sf-shadow);
-  backdrop-filter: blur(12px);
   overflow: hidden;
 }
 
@@ -1223,6 +1222,17 @@ body,
   display: flex;
   gap: 5px;
   margin-top: 7px;
+}
+
+.sf-align-grid {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 5px;
+}
+
+.sf-zoom-btn.is-active {
+  border-color: var(--sf-accent);
+  color: var(--sf-accent);
 }
 
 .sf-align-btn {

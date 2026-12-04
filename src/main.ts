@@ -49,7 +49,7 @@ async function bootstrap(): Promise<void> {
   const toolbar = createToolbar(document.body, toolManager, undoController);
   createColorPalette(toolbar.element, toolManager);
   bindUndoShortcuts(undoController);
-  createPropertiesPanel(document.body, toolManager);
+  createPropertiesPanel(document.body, toolManager, canvasApp, scene);
   createLayersPanel(document.body, toolManager);
   const statusBar = createStatusBar(document.body, canvasApp, scene, userController);
   statusBar.setManagedBySync(true);

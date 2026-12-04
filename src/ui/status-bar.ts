@@ -42,7 +42,8 @@ export function createStatusBar(
     <span class="sf-sep"></span>
     <span class="sf-count-chip" data-role="count">0 items</span>
     <span class="sf-sep"></span>
-    <button type="button" class="sf-zoom-btn" data-role="zoom" title="Reset view to 100%">100%</button>
+    <button type="button" class="sf-zoom-btn" data-role="grid-toggle" title="Toggle grid (Ctrl+')">Grid</button>
+    <button type="button" class="sf-zoom-btn" data-role="zoom" title="Reset view to 100% (Shift+0)">100%</button>
   `;
 
   const rightGroup = document.createElement('div');
@@ -68,6 +69,7 @@ export function createStatusBar(
   const roomBtn = leftGroup.querySelector<HTMLButtonElement>('[data-role="room-btn"]')!;
   const roomNameEl = leftGroup.querySelector<HTMLElement>('[data-role="room-name"]')!;
   const countEl = leftGroup.querySelector<HTMLElement>('[data-role="count"]')!;
+  const gridBtn = leftGroup.querySelector<HTMLButtonElement>('[data-role="grid-toggle"]')!;
   const zoomBtn = leftGroup.querySelector<HTMLButtonElement>('[data-role="zoom"]')!;
   const userBtn = rightGroup.querySelector<HTMLButtonElement>('[data-role="user"]')!;
   const usernameEl = rightGroup.querySelector<HTMLElement>('[data-role="username"]')!;
@@ -115,6 +117,12 @@ export function createStatusBar(
     for (const listener of roomClickListeners) {
       listener();
     }
+  });
+
+  gridBtn.classList.toggle('is-active', canvasApp.isGridVisible());
+  gridBtn.addEventListener('click', () => {
+    const on = canvasApp.toggleGrid();
+    gridBtn.classList.toggle('is-active', on);
   });
 
   zoomBtn.addEventListener('click', () => {

@@ -1,6 +1,17 @@
 import type * as Y from 'yjs';
-import { getObjectSnapshot, groupObjects, ungroupObject, updateObject, updateObjects } from '../doc/api.ts';
+import {
+  alignObjects,
+  distributeObjects,
+  getObjectSnapshot,
+  groupObjects,
+  ungroupObject,
+  updateObject,
+  updateObjects,
+  type AlignMode,
+} from '../doc/api.ts';
 import { objects, type CanvasObjectSnapshot, type TextAlign } from '../doc/schema.ts';
+import type { CanvasApp } from '../render/app.ts';
+import type { SceneController } from '../render/scene.ts';
 import type { ToolManager } from '../tools/manager.ts';
 
 export interface PropertiesPanelHandle {
@@ -57,7 +68,9 @@ function normalizeHex(raw: string): string | null {
 
 export function createPropertiesPanel(
   host: HTMLElement,
-  toolManager: ToolManager
+  toolManager: ToolManager,
+  canvasApp?: CanvasApp,
+  scene?: SceneController
 ): PropertiesPanelHandle {
   const panel = document.createElement('aside');
   panel.className = 'sf-inspector sf-right-panel';
@@ -152,6 +165,28 @@ export function createPropertiesPanel(
           <button type="button" class="sf-proof-btn" data-action="ungroup" style="display:none">Ungroup (Ctrl+Shift+G)</button>
         </div>
       </div>
+
+      <div class="sf-prop-section" data-section="align" style="display:none">
+        <div class="sf-prop-label">Align &amp; Distribute</div>
+        <div class="sf-align-grid">
+          <button type="button" class="sf-align-btn" data-align-op="left" title="Align Left">⫷</button>
+          <button type="button" class="sf-align-btn" data-align-op="center" title="Align Center">⫶</button>
+          <button type="button" class="sf-align-btn" data-align-op="right" title="Align Right">⫸</button>
+          <button type="button" class="sf-align-btn" data-align-op="top" title="Align Top">⊤</button>
+          <button type="button" class="sf-align-btn" data-align-op="middle" title="Align Middle">⊟</button>
+          <button type="button" class="sf-align-btn" data-align-op="bottom" title="Align Bottom">⊥</button>
+          <button type="button" class="sf-align-btn" data-dist="x" title="Distribute Horizontally">⇔</button>
+          <button type="button" class="sf-align-btn" data-dist="y" title="Distribute Vertically">⇕</button>
+        </div>
+      </div>
+
+      <div class="sf-prop-section" data-section="export">
+        <div class="sf-prop-label">Export PNG</div>
+        <div class="sf-prop-row">
+          <button type="button" class="sf-proof-btn" data-export="1">Export 1× PNG</button>
+          <button type="button" class="sf-proof-btn" data-export="2">Export 2× PNG</button>
+        </div>
+      </div>
     </div>
   `;
 
@@ -163,6 +198,7 @@ export function createPropertiesPanel(
   const textSection = panel.querySelector<HTMLElement>('[data-section="text"]')!;
   const frameSection = panel.querySelector<HTMLElement>('[data-section="frame"]')!;
   const groupSection = panel.querySelector<HTMLElement>('[data-section="group"]')!;
+  const alignSection = panel.querySelector<HTMLElement>('[data-section="align"]')!;
   const groupBtn = panel.querySelector<HTMLButtonElement>('[data-action="group"]')!;
   const ungroupBtn = panel.querySelector<HTMLButtonElement>('[data-action="ungroup"]')!;
   const fillSwatchesEl = panel.querySelector<HTMLElement>('[data-role="fill-swatches"]')!;
@@ -292,6 +328,7 @@ export function createPropertiesPanel(
     const canGroup = snaps.length >= 2;
     const canUngroup = snaps.some((s) => s.type === 'group');
     groupSection.style.display = canGroup || canUngroup ? 'block' : 'none';
+    alignSection.style.display = canGroup ? 'block' : 'none';
     groupBtn.style.display = canGroup ? 'block' : 'none';
     ungroupBtn.style.display = canUngroup ? 'block' : 'none';
   }
@@ -446,6 +483,43 @@ export function createPropertiesPanel(
     }
     if (released.length > 0) toolManager.setSelectedIds(released);
   });
+
+  for (const btn of panel.querySelectorAll<HTMLButtonElement>('[data-align-op]')) {
+    btn.addEventListener('click', () => {
+      const mode = btn.dataset.alignOp as AlignMode;
+      alignObjects(toolManager.getSelectedIds(), mode);
+    });
+  }
+
+  for (const btn of panel.querySelectorAll<HTMLButtonElement>('[data-dist]')) {
+    btn.addEventListener('click', () => {
+      const axis = btn.dataset.dist as 'x' | 'y';
+      distributeObjects(toolManager.getSelectedIds(), axis);
+    });
+  }
+
+  for (const btn of panel.querySelectorAll<HTMLButtonElement>('[data-export]')) {
+    btn.addEventListener('click', () => {
+      if (!canvasApp || !scene) return;
+      const resolution = Number.parseInt(btn.dataset.export ?? '1', 10) || 1;
+      const ids = toolManager.getSelectedIds();
+      const target =
+        ids.length === 1
+          ? scene.getViewContainer(ids[0]) ?? canvasApp.sceneLayer
+          : canvasApp.sceneLayer;
+
+      void canvasApp.app.renderer.extract
+        .base64({ target, resolution })
+        .then((dataUrl) => {
+          const a = document.createElement('a');
+          a.href = dataUrl;
+          a.download = `syncforge-${resolution}x.png`;
+          document.body.appendChild(a);
+          a.click();
+          a.remove();
+        });
+    });
+  }
 
   function onObjectsDeep(events: Y.YEvent<Y.AbstractType<unknown>>[]): void {
     const selected = new Set(toolManager.getSelectedIds());

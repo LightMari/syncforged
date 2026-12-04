@@ -413,7 +413,7 @@ export function createToolManager(deps: ToolManagerDeps): ToolManager {
   canvasApp.app.canvas.addEventListener('pointermove', onPointerMove);
   canvasApp.app.canvas.addEventListener('pointerup', onPointerUp);
   canvasApp.app.canvas.addEventListener('pointercancel', onPointerUp);
-  window.addEventListener('keydown', onKeyDown);
+  window.addEventListener('keydown', onKeyDown, { capture: true });
 
   applyCursor();
 
@@ -446,7 +446,7 @@ export function createToolManager(deps: ToolManagerDeps): ToolManager {
       canvasApp.app.canvas.removeEventListener('pointermove', onPointerMove);
       canvasApp.app.canvas.removeEventListener('pointerup', onPointerUp);
       canvasApp.app.canvas.removeEventListener('pointercancel', onPointerUp);
-      window.removeEventListener('keydown', onKeyDown);
+      window.removeEventListener('keydown', onKeyDown, { capture: true });
       for (const tool of Object.values(tools)) {
         tool.onDeactivate?.();
       }

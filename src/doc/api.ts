@@ -705,6 +705,84 @@ export function setBoardTitle(title: string): void {
   }, localOrigin);
 }
 
+export type AlignMode = 'left' | 'center' | 'right' | 'top' | 'middle' | 'bottom';
+
+export function alignObjects(ids: string[], mode: AlignMode): void {
+  const snaps = ids
+    .map((id) => getObjectSnapshot(id))
+    .filter((s): s is CanvasObjectSnapshot => Boolean(s));
+  if (snaps.length < 2) return;
+
+  let minX = Number.POSITIVE_INFINITY;
+  let minY = Number.POSITIVE_INFINITY;
+  let maxX = Number.NEGATIVE_INFINITY;
+  let maxY = Number.NEGATIVE_INFINITY;
+  for (const s of snaps) {
+    minX = Math.min(minX, s.x);
+    minY = Math.min(minY, s.y);
+    maxX = Math.max(maxX, s.x + s.w);
+    maxY = Math.max(maxY, s.y + s.h);
+  }
+  const midX = (minX + maxX) / 2;
+  const midY = (minY + maxY) / 2;
+
+  doc.transact(() => {
+    for (const s of snaps) {
+      const map = objects.get(s.id);
+      if (!map) continue;
+      let dx = 0;
+      let dy = 0;
+      if (mode === 'left') dx = minX - s.x;
+      else if (mode === 'center') dx = midX - (s.x + s.w / 2);
+      else if (mode === 'right') dx = maxX - (s.x + s.w);
+      else if (mode === 'top') dy = minY - s.y;
+      else if (mode === 'middle') dy = midY - (s.y + s.h / 2);
+      else if (mode === 'bottom') dy = maxY - (s.y + s.h);
+
+      if (dx !== 0 || dy !== 0) {
+        shiftMapBy(map, dx, dy);
+        for (const descId of getDescendants([s.id])) {
+          const dm = objects.get(descId);
+          if (dm) shiftMapBy(dm, dx, dy);
+        }
+      }
+    }
+  }, localOrigin);
+}
+
+export function distributeObjects(ids: string[], axis: 'x' | 'y'): void {
+  const snaps = ids
+    .map((id) => getObjectSnapshot(id))
+    .filter((s): s is CanvasObjectSnapshot => Boolean(s));
+  if (snaps.length < 3) return;
+
+  snaps.sort((a, b) => (axis === 'x' ? a.x - b.x : a.y - b.y));
+  const first = snaps[0];
+  const last = snaps[snaps.length - 1];
+  const totalSpan = axis === 'x' ? last.x + last.w - first.x : last.y + last.h - first.y;
+  const sumSizes = snaps.reduce((acc, s) => acc + (axis === 'x' ? s.w : s.h), 0);
+  const gap = (totalSpan - sumSizes) / (snaps.length - 1);
+
+  doc.transact(() => {
+    let cursor = axis === 'x' ? first.x + first.w + gap : first.y + first.h + gap;
+    for (let i = 1; i < snaps.length - 1; i++) {
+      const s = snaps[i];
+      const map = objects.get(s.id);
+      if (!map) continue;
+      const dx = axis === 'x' ? cursor - s.x : 0;
+      const dy = axis === 'y' ? cursor - s.y : 0;
+      if (dx !== 0 || dy !== 0) {
+        shiftMapBy(map, dx, dy);
+        for (const descId of getDescendants([s.id])) {
+          const dm = objects.get(descId);
+          if (dm) shiftMapBy(dm, dx, dy);
+        }
+      }
+      cursor += (axis === 'x' ? s.w : s.h) + gap;
+    }
+  }, localOrigin);
+}
+
 export function getBoardTitle(): string {
   const val = meta.get('title');
   return typeof val === 'string' && val.length > 0 ? val : 'SyncForge Board';

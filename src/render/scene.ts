@@ -36,6 +36,7 @@ export interface SceneController {
   hitTestShapeForSnap(worldX: number, worldY: number, excludeId?: string): string | null;
   hitTestFrameAt(worldX: number, worldY: number, excludeIds?: Set<string>): string | null;
   getObjectBounds(id: string): Bounds | null;
+  getViewContainer(id: string): Container | null;
   getCullingStats(): CullingStats;
   setEditingNoteId(id: string | null): void;
   onAfterSync(listener: () => void): () => void;
@@ -559,6 +560,7 @@ export function createSceneController(canvasApp: CanvasApp): SceneController {
     hitTestShapeForSnap,
     hitTestFrameAt,
     getObjectBounds,
+    getViewContainer: (id: string) => views.get(id)?.container ?? null,
     getCullingStats: () => lastCullingStats,
     setEditingNoteId,
     onAfterSync(listener) {
