@@ -1,11 +1,11 @@
 # STATUS (agents update this after every task)
 
 ## RESUME POINT
-- **Last finished task:** U7 — Replaced align/distribute dingbats in `properties-panel.ts` with Lucide `14px` `1.5px`-stroke align icons, added `:focus-visible` keyboard focus rings (`2px solid var(--sf-accent)`), tactile keycap bevels in `empty-hint`, and consistent nested radii (`16px` / `12px` / `8px` / `4px`).
-- **Task in progress:** U8 — Motion pass, README attribution for `@heydamir`'s `unslop` repo (CC BY 4.0), live two-window verification, visual screenshot review, and 500-object FPS benchmark.
-- **Files touched in Ad Hoc / Unslop:** `src/ui/icons.ts`, `src/ui/properties-panel.ts`, `src/style.css`, `STATUS.md`.
+- **Last finished task:** U8 — Unified `140ms cubic-bezier(0.22, 1, 0.36, 1)` transitions, removed pulsing animation and hover scale jumps, credited `@heydamir`'s `unslop` (CC BY 4.0) in `README.md`, verified across two Chrome windows (shortcuts, undo/redo, offline/online chip, hash parity `bcf55b5c`/`31debbc2`), and confirmed headless FPS improved from `4.9` -> `9.5` FPS @500 objects (`43/501` visible) after removing `backdrop-filter`.
+- **Task in progress:** None — Unslop milestone (U1–U8) complete.
+- **Files touched in Ad Hoc / Unslop:** `package.json`, `package-lock.json`, `src/tokens.ts`, `src/style.css`, `src/main.ts`, `src/render/*`, `src/tools/*`, `src/sync/awareness.ts`, `src/ui/*`, `README.md`, `STATUS.md`.
 - **Known bugs:** None observed.
-- **Next 3 tasks:** U8 (Motion + `@heydamir` credit + two-window & 500-obj FPS verification).
+- **Next 3 tasks:** Demo prep and headed GPU FPS check on laptop.
 
 ## Task Table
 
@@ -23,10 +23,12 @@
 | F7 | Antigravity | done | Viewport-scoped snapping guides (`snapping.ts`) + remote selection outlines (`awareness.ts`) |
 | F8 | Antigravity | done | P1 extras (Align/Distribute, Export PNG 1×/2×, Grid toggle) + 500-obj benchmark |
 | H1–H6 | Antigravity | done | PSP-style Ad Hoc Mode: `Transport` + `adhocProvider`, Mode A (`BroadcastChannel`), Mode B (`npm run host` LAN QR + WS), Panel UI, Mode C (WebRTC `iceServers: []` QR/paste), `tests/adhoc.test.ts` |
+| U1–U8 | Antigravity | done | Unslop UI/Pixi pass (`src/tokens.ts` Light graphite + Cobalt `#2563EB`, Lucide `16px` icons, self-hosted Inter, quiet copy, compact dock, `140ms` ease-out motion, no blurs/glows) |
 
 ## Measured results (fill with real numbers only)
 - FPS @100 / 500 / 1000 objects (pre-Figma O8): `10.7` / `10.9` / `11.2` avg FPS while panning continuously in headless Chrome (empty 0-obj baseline: `11.1` FPS; culled visible `48/100`, `42/500`, `48/1000`).
-- FPS @500 objects (with Figma side panels, F8): `4.9` avg FPS (`42/500` culled visible) in headless Chrome SwiftShader software WebGL (empty 0-obj baseline on same SwiftShader renderer: `6.0` FPS). Record headed hardware-GPU FPS on demo laptop during final prep.
+- FPS @500 objects (with Figma side panels, F8 before unslop): `4.9` avg FPS (`42/500` culled visible) in headless Chrome SwiftShader software WebGL (empty 0-obj baseline: `6.0` FPS).
+- FPS @500 objects (after Unslop U1–U8): `9.5` avg FPS (`43/501` culled visible) at `1280×800` and `3.3` avg FPS (`67/504` visible with ProofPanel open at `1440×900`) in headless Chrome SwiftShader; empty 0-obj baseline: `11.8` FPS. Record headed hardware-GPU FPS on demo laptop during final prep.
 - Convergence time (5 clients, 1000 objects): `134.66–268.25 ms` across Vitest runs (`tests/sync.test.ts`, random offline edits across 5 peers × 200 objects).
 - Ad Hoc Chrome verification:
   - Mode A (`BroadcastChannel`, Cloud offline): tabs converged on `1ceb0800` (`mode: "local-tabs"`, `connectedCount: 1`).

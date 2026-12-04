@@ -78,8 +78,14 @@ Click **Ad Hoc** in the top status bar to collaborate offline without reaching t
 
 ## Measured Results & Honest Limitations
 - **Vitest CRDT & Ad Hoc suites (`npm test`)**: 10/10 tests passing (`tests/sync.test.ts` 6/6 + `tests/adhoc.test.ts` 4/4 over paired in-memory `Transport` links), including 5 peers × 200 objects (1,000 total objects) with concurrent offline edits converging in **213.64 ms** (latest run).
-- **Headless browser benchmarks**: `10.7 / 10.9 / 11.2` avg FPS at `100 / 500 / 1000` objects pre-Figma; `4.9` avg FPS @500 objects (`42/500` visible) vs `6.0` FPS empty 0-object baseline with Figma side panels under headless Chrome SwiftShader software WebGL (record headed GPU FPS on demo laptop).
+- **Headless browser benchmarks**: `10.7 / 10.9 / 11.2` avg FPS at `100 / 500 / 1000` objects pre-Figma; `4.9` FPS @500 objects pre-unslop improving to `9.5` avg FPS (`43/501` visible, `1280×800`) vs `11.8` FPS empty 0-object baseline after removing CSS `backdrop-filter` under headless Chrome SwiftShader software WebGL (record headed GPU FPS on demo laptop).
 - **Current scope / known limitations**:
   - PSP Ad Hoc Modes A, B, and C were verified in headless Chrome on Linux (`127.0.0.1` + LAN IP `172.16.130.51:4173`), not yet across two physical phones/laptops over a mobile hotspot; browsers cannot create Wi-Fi networks directly and client-isolated guest Wi-Fi can block Mode B/C.
   - Moving an arrow directly detaches its `fromId`/`toId` snap links; moving a connected shape keeps attached arrows synced automatically.
   - No authentication or server-side access control (single-room-per-URL hackathon demo).
+
+---
+
+## Credits
+- UI polish guided by [`unslop`](https://github.com/heydamir/unslop) by Damir Sokolovsky ([@heydamir](https://x.com/heydamir)), used under CC BY 4.0.
+- Line icons by [Lucide](https://lucide.dev); interface font by [@fontsource/inter](https://fontsource.org/fonts/inter) (self-hosted for offline operation).

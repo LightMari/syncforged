@@ -28,6 +28,8 @@
   --sf-shadow-floating: 0 8px 24px rgba(0, 0, 0, 0.08);
   --sf-font-sans: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
   --sf-font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  --sf-ease: cubic-bezier(0.22, 1, 0.36, 1);
+  --sf-dur: 140ms;
   font-family: var(--sf-font-sans);
 }
 
@@ -284,15 +286,6 @@ input:focus-visible {
   border-color: var(--sf-accent-border);
 }
 
-.sf-status-chip.is-adhoc .sf-status-dot {
-  animation: sf-pulse 1.5s infinite ease-in-out;
-}
-
-@keyframes sf-pulse {
-  0%, 100% { opacity: 1; transform: scale(1); }
-  50% { opacity: 0.45; transform: scale(1.25); }
-}
-
 .sf-adhoc-btn {
   appearance: none;
   height: 28px;
@@ -328,7 +321,7 @@ input:focus-visible {
   font-size: 13px;
   font-weight: 500;
   cursor: pointer;
-  transition: background 0.12s ease, border-color 0.12s ease, color 0.12s ease;
+  transition: background-color var(--sf-dur) var(--sf-ease), border-color var(--sf-dur) var(--sf-ease), color var(--sf-dur) var(--sf-ease);
 }
 
 .sf-offline-btn:hover {
@@ -387,7 +380,7 @@ input:focus-visible {
   font-size: 13px;
   font-weight: 500;
   cursor: pointer;
-  transition: background 0.12s ease, border-color 0.12s ease, color 0.12s ease, transform 0.08s ease;
+  transition: background-color var(--sf-dur) var(--sf-ease), border-color var(--sf-dur) var(--sf-ease), color var(--sf-dur) var(--sf-ease), transform var(--sf-dur) var(--sf-ease);
 }
 
 .sf-tool-label {
@@ -400,7 +393,7 @@ input:focus-visible {
 }
 
 .sf-tool-btn:active {
-  transform: translateY(1px);
+  transform: scale(0.97);
 }
 
 .sf-tool-btn.is-active {
@@ -468,7 +461,7 @@ input:focus-visible {
   background: transparent;
   color: var(--sf-text);
   cursor: pointer;
-  transition: background 0.12s ease, border-color 0.12s ease, opacity 0.12s ease;
+  transition: background-color var(--sf-dur) var(--sf-ease), border-color var(--sf-dur) var(--sf-ease), opacity var(--sf-dur) var(--sf-ease);
 }
 
 .sf-icon-btn:hover:not(:disabled) {
@@ -495,17 +488,16 @@ input:focus-visible {
   border-radius: 50%;
   border: 1px solid rgba(23, 23, 23, 0.18);
   cursor: pointer;
-  transition: transform 0.1s ease, box-shadow 0.1s ease, border-color 0.1s ease;
+  transition: border-color var(--sf-dur) var(--sf-ease), box-shadow var(--sf-dur) var(--sf-ease);
 }
 
 .sf-swatch:hover {
-  transform: scale(1.1);
+  border-color: var(--sf-text);
 }
 
 .sf-swatch.is-active {
   border-color: var(--sf-accent);
   box-shadow: 0 0 0 2px var(--sf-surface), 0 0 0 4px var(--sf-accent);
-  transform: scale(1.06);
 }
 
 /* Sticky note text overlay */
@@ -540,7 +532,7 @@ input:focus-visible {
   align-items: center;
   justify-content: center;
   pointer-events: none;
-  transition: opacity 0.18s ease;
+  transition: opacity 160ms var(--sf-ease);
 }
 
 .sf-empty-hint.is-hidden {
@@ -814,13 +806,17 @@ input:focus-visible {
   appearance: none;
   flex: 1;
   height: 32px;
-  padding: 0 12px;
+  padding: 0 8px;
   border-radius: 8px;
   border: 1px solid var(--sf-border);
   background: var(--sf-surface-elevated);
   color: var(--sf-text);
-  font-size: 13px;
+  font-size: 12.5px;
   font-weight: 500;
+  white-space: nowrap;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
   cursor: pointer;
 }
 
@@ -1276,10 +1272,18 @@ input:focus-visible {
   font-variant-numeric: tabular-nums;
   outline: none;
   user-select: text;
+  appearance: textfield;
+  -moz-appearance: textfield;
+}
+
+.sf-num-field input::-webkit-inner-spin-button,
+.sf-num-field input::-webkit-outer-spin-button {
+  -webkit-appearance: none;
+  margin: 0;
 }
 
 .sf-num-compact {
-  width: 64px;
+  width: 72px;
   flex-shrink: 0;
 }
 
@@ -1371,7 +1375,7 @@ input:focus-visible {
 }
 
 .sf-mini-swatch:hover {
-  transform: scale(1.1);
+  border-color: var(--sf-text);
 }
 
 .sf-align-row {
@@ -1397,7 +1401,7 @@ input:focus-visible {
   top: 64px;
   right: 280px;
   z-index: 32;
-  width: min(408px, calc(100vw - 32px));
+  width: min(432px, calc(100vw - 32px));
   max-height: calc(100vh - 152px);
   overflow-y: auto;
   padding: 16px;
@@ -1451,14 +1455,15 @@ input:focus-visible {
 }
 
 .sf-adhoc-tabs {
-  display: grid;
-  grid-template-columns: repeat(4, 1fr);
+  display: flex;
   gap: 4px;
   margin-bottom: 12px;
 }
 
 .sf-adhoc-tab {
   appearance: none;
+  flex: 1;
+  white-space: nowrap;
   height: 32px;
   padding: 0 8px;
   border-radius: 8px;
