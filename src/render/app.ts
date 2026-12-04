@@ -1,0 +1,314 @@
+import { Application, Container, Graphics } from 'pixi.js';
+
+export interface CameraState {
+  x: number;
+  y: number;
+  zoom: number;
+}
+
+export interface Point {
+  x: number;
+  y: number;
+}
+
+export interface CanvasApp {
+  app: Application;
+  world: Container;
+  sceneLayer: Container;
+  previewLayer: Container;
+  overlayLayer: Container;
+  getCamera(): CameraState;
+  setCamera(x: number, y: number, zoom: number): void;
+  resetCamera(): void;
+  screenToWorld(screenX: number, screenY: number): Point;
+  worldToScreen(worldX: number, worldY: number): Point;
+  isSpacePressed(): boolean;
+  onCameraChange(listener: (cam: CameraState) => void): () => void;
+  destroy(): void;
+}
+
+const MIN_ZOOM = 0.15;
+const MAX_ZOOM = 4.0;
+const GRID_SPACING = 32;
+
+export async function createCanvasApp(host: HTMLElement): Promise<CanvasApp> {
+  const app = new Application();
+  await app.init({
+    resizeTo: host,
+    background: '#111318',
+    antialias: true,
+    resolution: Math.min(window.devicePixelRatio || 1, 2),
+    autoDensity: true,
+  });
+
+  app.canvas.style.display = 'block';
+  app.canvas.style.width = '100%';
+  app.canvas.style.height = '100%';
+  host.appendChild(app.canvas);
+
+  const gridLayer = new Graphics();
+  const world = new Container();
+  const sceneLayer = new Container();
+  const previewLayer = new Container();
+  const overlayLayer = new Container();
+
+  world.addChild(sceneLayer);
+  world.addChild(previewLayer);
+
+  app.stage.addChild(gridLayer);
+  app.stage.addChild(world);
+  app.stage.addChild(overlayLayer);
+
+  // Center initial camera near (0, 0) in world space
+  world.position.set(host.clientWidth * 0.5, host.clientHeight * 0.5);
+  world.scale.set(1);
+
+  const cameraListeners = new Set<(cam: CameraState) => void>();
+
+  function getCamera(): CameraState {
+    return {
+      x: world.position.x,
+      y: world.position.y,
+      zoom: world.scale.x,
+    };
+  }
+
+  function drawGrid(): void {
+    const w = app.screen.width;
+    const h = app.screen.height;
+    const zoom = world.scale.x;
+    const camX = world.position.x;
+    const camY = world.position.y;
+
+    gridLayer.clear();
+
+    // Adapt grid density so dots never crowd when zoomed far out
+    let step = GRID_SPACING;
+    while (step * zoom < 16) {
+      step *= 2;
+    }
+    while (step * zoom > 96) {
+      step /= 2;
+    }
+
+    const screenStep = step * zoom;
+    const startX = ((camX % screenStep) + screenStep) % screenStep;
+    const startY = ((camY % screenStep) + screenStep) % screenStep;
+
+    const majorStep = step * 4;
+    const majorScreenStep = majorStep * zoom;
+
+    const dotColor = 0x2c3342;
+    const majorColor = 0x3f495e;
+
+    for (let x = startX; x <= w; x += screenStep) {
+      const worldX = Math.round((x - camX) / zoom);
+      const isMajorX = Math.abs(worldX % majorStep) < 1e-3 || Math.abs(Math.abs(worldX % majorStep) - majorStep) < 1e-3;
+      for (let y = startY; y <= h; y += screenStep) {
+        const worldY = Math.round((y - camY) / zoom);
+        const isMajorY = Math.abs(worldY % majorStep) < 1e-3 || Math.abs(Math.abs(worldY % majorStep) - majorStep) < 1e-3;
+        const isMajor = isMajorX && isMajorY && majorScreenStep >= 48;
+        gridLayer.circle(x, y, isMajor ? 1.8 : 1.1).fill({
+          color: isMajor ? majorColor : dotColor,
+          alpha: isMajor ? 0.9 : 0.75,
+        });
+      }
+    }
+
+    // Subtle origin crosshair so users always have a spatial anchor
+    if (camX >= -20 && camX <= w + 20 && camY >= -20 && camY <= h + 20) {
+      gridLayer
+        .moveTo(camX - 10, camY)
+        .lineTo(camX + 10, camY)
+        .moveTo(camX, camY - 10)
+        .lineTo(camX, camY + 10)
+        .stroke({ color: 0x4f5b75, width: 1.5, alpha: 0.7 });
+    }
+  }
+
+  function emitCamera(): void {
+    drawGrid();
+    const cam = getCamera();
+    for (const listener of cameraListeners) {
+      listener(cam);
+    }
+  }
+
+  function setCamera(x: number, y: number, zoom: number): void {
+    const clampedZoom = Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, zoom));
+    world.position.set(x, y);
+    world.scale.set(clampedZoom);
+    emitCamera();
+  }
+
+  function resetCamera(): void {
+    setCamera(app.screen.width * 0.5, app.screen.height * 0.5, 1);
+  }
+
+  function screenToWorld(screenX: number, screenY: number): Point {
+    return {
+      x: (screenX - world.position.x) / world.scale.x,
+      y: (screenY - world.position.y) / world.scale.y,
+    };
+  }
+
+  function worldToScreen(worldX: number, worldY: number): Point {
+    return {
+      x: worldX * world.scale.x + world.position.x,
+      y: worldY * world.scale.y + world.position.y,
+    };
+  }
+
+  let spaceDown = false;
+  let panning = false;
+  let panPointerId: number | null = null;
+  let lastPanX = 0;
+  let lastPanY = 0;
+
+  function isEditableTarget(target: EventTarget | null): boolean {
+    if (!(target instanceof HTMLElement)) return false;
+    const tag = target.tagName;
+    return tag === 'TEXTAREA' || tag === 'INPUT' || target.isContentEditable;
+  }
+
+  function onKeyDown(e: KeyboardEvent): void {
+    if (e.code === 'Space' && !isEditableTarget(e.target)) {
+      if (!spaceDown) {
+        spaceDown = true;
+        if (!panning) {
+          app.canvas.style.cursor = 'grab';
+        }
+      }
+      e.preventDefault();
+    }
+  }
+
+  function onKeyUp(e: KeyboardEvent): void {
+    if (e.code === 'Space') {
+      spaceDown = false;
+      if (!panning) {
+        app.canvas.style.cursor = '';
+      }
+    }
+  }
+
+  function onWindowBlur(): void {
+    spaceDown = false;
+    panning = false;
+    panPointerId = null;
+    app.canvas.style.cursor = '';
+  }
+
+  function onPointerDown(e: PointerEvent): void {
+    const isMiddle = e.button === 1;
+    const isSpacePan = e.button === 0 && spaceDown;
+    if (!isMiddle && !isSpacePan) return;
+
+    panning = true;
+    panPointerId = e.pointerId;
+    lastPanX = e.clientX;
+    lastPanY = e.clientY;
+    app.canvas.style.cursor = 'grabbing';
+    app.canvas.setPointerCapture(e.pointerId);
+    e.preventDefault();
+    e.stopPropagation();
+  }
+
+  function onPointerMove(e: PointerEvent): void {
+    if (!panning || e.pointerId !== panPointerId) return;
+    const dx = e.clientX - lastPanX;
+    const dy = e.clientY - lastPanY;
+    lastPanX = e.clientX;
+    lastPanY = e.clientY;
+
+    world.position.set(world.position.x + dx, world.position.y + dy);
+    emitCamera();
+    e.stopPropagation();
+  }
+
+  function endPan(e: PointerEvent): void {
+    if (!panning || e.pointerId !== panPointerId) return;
+    panning = false;
+    panPointerId = null;
+    if (app.canvas.hasPointerCapture(e.pointerId)) {
+      app.canvas.releasePointerCapture(e.pointerId);
+    }
+    app.canvas.style.cursor = spaceDown ? 'grab' : '';
+    e.stopPropagation();
+  }
+
+  function onWheel(e: WheelEvent): void {
+    e.preventDefault();
+    const rect = app.canvas.getBoundingClientRect();
+    const sx = e.clientX - rect.left;
+    const sy = e.clientY - rect.top;
+
+    // Zoom toward cursor
+    const zoomFactor = Math.exp(-e.deltaY * 0.0014);
+    const oldZoom = world.scale.x;
+    const newZoom = Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, oldZoom * zoomFactor));
+    if (Math.abs(newZoom - oldZoom) < 1e-6) return;
+
+    const worldBeforeX = (sx - world.position.x) / oldZoom;
+    const worldBeforeY = (sy - world.position.y) / oldZoom;
+
+    world.scale.set(newZoom);
+    world.position.set(sx - worldBeforeX * newZoom, sy - worldBeforeY * newZoom);
+    emitCamera();
+  }
+
+  function onAuxClick(e: MouseEvent): void {
+    if (e.button === 1) {
+      e.preventDefault();
+    }
+  }
+
+  const resizeObserver = new ResizeObserver(() => {
+    drawGrid();
+  });
+  resizeObserver.observe(host);
+
+  window.addEventListener('keydown', onKeyDown);
+  window.addEventListener('keyup', onKeyUp);
+  window.addEventListener('blur', onWindowBlur);
+  // Capture phase ensures Space+drag & middle-mouse pan preempt drawing tools cleanly
+  app.canvas.addEventListener('pointerdown', onPointerDown, { capture: true });
+  app.canvas.addEventListener('pointermove', onPointerMove, { capture: true });
+  app.canvas.addEventListener('pointerup', endPan, { capture: true });
+  app.canvas.addEventListener('pointercancel', endPan, { capture: true });
+  app.canvas.addEventListener('wheel', onWheel, { passive: false });
+  app.canvas.addEventListener('auxclick', onAuxClick);
+
+  drawGrid();
+
+  return {
+    app,
+    world,
+    sceneLayer,
+    previewLayer,
+    overlayLayer,
+    getCamera,
+    setCamera,
+    resetCamera,
+    screenToWorld,
+    worldToScreen,
+    isSpacePressed: () => spaceDown || panning,
+    onCameraChange(listener) {
+      cameraListeners.add(listener);
+      return () => cameraListeners.delete(listener);
+    },
+    destroy() {
+      resizeObserver.disconnect();
+      window.removeEventListener('keydown', onKeyDown);
+      window.removeEventListener('keyup', onKeyUp);
+      window.removeEventListener('blur', onWindowBlur);
+      app.canvas.removeEventListener('pointerdown', onPointerDown, { capture: true });
+      app.canvas.removeEventListener('pointermove', onPointerMove, { capture: true });
+      app.canvas.removeEventListener('pointerup', endPan, { capture: true });
+      app.canvas.removeEventListener('pointercancel', endPan, { capture: true });
+      app.canvas.removeEventListener('wheel', onWheel);
+      app.canvas.removeEventListener('auxclick', onAuxClick);
+      app.destroy(true, { children: true });
+    },
+  };
+}
