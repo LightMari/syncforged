@@ -9,6 +9,8 @@ import { createUserNameController } from './ui/name-prompt.ts';
 import { createStatusBar } from './ui/status-bar.ts';
 import { createEmptyHint } from './ui/empty-hint.ts';
 import { createProofPanel, type ProofPanelHandle } from './ui/proof-panel.ts';
+import { createAwarenessController, type AwarenessController } from './sync/awareness.ts';
+import { createUserList } from './ui/user-list.ts';
 import { createSyncProvider, type SyncController } from './sync/provider.ts';
 import { bindUndoShortcuts, undoController, type UndoController } from './doc/undo.ts';
 import { doc, objects, order, localOrigin } from './doc/schema.ts';
@@ -64,6 +66,11 @@ async function bootstrap(): Promise<void> {
     () => userController.getName()
   );
 
+  const awareness = createAwarenessController(sync.awareness, canvasApp, userController.getName());
+  userController.onChange((name) => awareness.setLocalName(name));
+  toolManager.onSelectionChange((id) => awareness.setLocalSelection(id ? [id] : []));
+  createUserList(document.body, statusBar.getRightGroupElement(), awareness);
+
   createEmptyHint(document.body, scene);
 
   (window as unknown as {
@@ -73,6 +80,7 @@ async function bootstrap(): Promise<void> {
       order: typeof order;
       localOrigin: typeof localOrigin;
       sync: SyncController;
+      awareness: AwarenessController;
       undo: UndoController;
       canvasApp: typeof canvasApp;
       scene: typeof scene;
@@ -88,6 +96,7 @@ async function bootstrap(): Promise<void> {
     order,
     localOrigin,
     sync,
+    awareness,
     undo: undoController,
     canvasApp,
     scene,

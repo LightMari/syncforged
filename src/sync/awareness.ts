@@ -1,0 +1,281 @@
+import { Container, Graphics, Text, TextStyle } from 'pixi.js';
+import type { Awareness } from 'y-protocols/awareness';
+import { doc } from '../doc/schema.ts';
+import type { CanvasApp } from '../render/app.ts';
+import { getContrastInk, parseHexColor } from '../render/shapes/utils.ts';
+
+export interface AwarenessUser {
+  clientId: number;
+  name: string;
+  color: string;
+  cursor: { x: number; y: number } | null;
+  selection: string[];
+  isLocal: boolean;
+}
+
+export interface AwarenessController {
+  getUsers(): AwarenessUser[];
+  getLocalColor(): string;
+  setLocalName(name: string): void;
+  setLocalSelection(selection: string[]): void;
+  onUsersChange(listener: (users: AwarenessUser[]) => void): () => void;
+  destroy(): void;
+}
+
+const CURSOR_COLORS = [
+  '#5CE0B8',
+  '#7DA9FF',
+  '#F57B68',
+  '#FFD34A',
+  '#C7A6FF',
+  '#38BDF8',
+  '#FB7185',
+  '#A3E635',
+] as const;
+
+const CURSOR_THROTTLE_MS = 35;
+
+interface RemoteCursorView {
+  container: Container;
+  pointer: Graphics;
+  pill: Graphics;
+  label: Text;
+  prevName: string;
+  prevColor: string;
+  worldX: number;
+  worldY: number;
+}
+
+function pickUserColor(clientId: number): string {
+  return CURSOR_COLORS[Math.abs(clientId) % CURSOR_COLORS.length];
+}
+
+export function createAwarenessController(
+  awareness: Awareness,
+  canvasApp: CanvasApp,
+  initialName: string
+): AwarenessController {
+  const localColor = pickUserColor(doc.clientID);
+  let localName = initialName;
+  let localSelection: string[] = [];
+  let localCursor: { x: number; y: number } | null = null;
+  let lastCursorSentAt = 0;
+  let pendingCursorTimer: number | null = null;
+
+  const cursorLayer = new Container();
+  canvasApp.overlayLayer.addChild(cursorLayer);
+
+  const cursorViews = new Map<number, RemoteCursorView>();
+  const userListeners = new Set<(users: AwarenessUser[]) => void>();
+
+  function publishLocalState(): void {
+    awareness.setLocalState({
+      name: localName,
+      color: localColor,
+      cursor: localCursor,
+      selection: localSelection,
+    });
+  }
+
+  function getUsers(): AwarenessUser[] {
+    const result: AwarenessUser[] = [];
+    for (const [clientId, state] of awareness.getStates().entries()) {
+      if (!state || typeof state !== 'object') continue;
+      const rec = state as Record<string, unknown>;
+      const name = typeof rec.name === 'string' && rec.name.trim() ? rec.name : `Peer-${clientId % 1000}`;
+      const color = typeof rec.color === 'string' ? rec.color : pickUserColor(clientId);
+      const rawCursor = rec.cursor as { x?: unknown; y?: unknown } | null | undefined;
+      const cursor =
+        rawCursor &&
+        typeof rawCursor.x === 'number' &&
+        typeof rawCursor.y === 'number' &&
+        Number.isFinite(rawCursor.x) &&
+        Number.isFinite(rawCursor.y)
+          ? { x: rawCursor.x, y: rawCursor.y }
+          : null;
+      const selection = Array.isArray(rec.selection)
+        ? rec.selection.filter((id): id is string => typeof id === 'string')
+        : [];
+
+      result.push({
+        clientId,
+        name,
+        color,
+        cursor,
+        selection,
+        isLocal: clientId === doc.clientID,
+      });
+    }
+    return result.sort((a, b) => Number(b.isLocal) - Number(a.isLocal) || a.clientId - b.clientId);
+  }
+
+  function repositionCursors(): void {
+    for (const view of cursorViews.values()) {
+      const screen = canvasApp.worldToScreen(view.worldX, view.worldY);
+      view.container.position.set(screen.x, screen.y);
+    }
+  }
+
+  function syncRemoteCursors(): void {
+    const users = getUsers();
+    const activeRemoteIds = new Set<number>();
+
+    for (const user of users) {
+      if (user.isLocal || !user.cursor) continue;
+      activeRemoteIds.add(user.clientId);
+
+      let view = cursorViews.get(user.clientId);
+      if (!view) {
+        const container = new Container();
+        const pointer = new Graphics();
+        const pill = new Graphics();
+        const label = new Text({
+          text: user.name,
+          style: new TextStyle({
+            fontFamily: 'Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif',
+            fontSize: 12,
+            fontWeight: '700',
+            fill: 0x111318,
+          }),
+        });
+        label.position.set(18, 17);
+        container.addChild(pointer);
+        container.addChild(pill);
+        container.addChild(label);
+        cursorLayer.addChild(container);
+
+        view = {
+          container,
+          pointer,
+          pill,
+          label,
+          prevName: '',
+          prevColor: '',
+          worldX: user.cursor.x,
+          worldY: user.cursor.y,
+        };
+        cursorViews.set(user.clientId, view);
+      }
+
+      view.worldX = user.cursor.x;
+      view.worldY = user.cursor.y;
+
+      if (view.prevName !== user.name || view.prevColor !== user.color) {
+        view.prevName = user.name;
+        view.prevColor = user.color;
+
+        const colorNum = parseHexColor(user.color, 0x5ce0b8);
+        const inkNum = getContrastInk(user.color);
+
+        view.pointer.clear();
+        view.pointer
+          .poly([0, 0, 15, 7, 7, 15], true)
+          .fill({ color: colorNum })
+          .stroke({ color: 0x111318, width: 1.75 });
+
+        view.label.text = user.name;
+        view.label.style.fill = inkNum;
+
+        const pillW = Math.max(36, view.label.width + 14);
+        const pillH = 22;
+        view.pill.clear();
+        view.pill
+          .roundRect(12, 14, pillW, pillH, 999)
+          .fill({ color: colorNum })
+          .stroke({ color: 0x111318, width: 1.5 });
+      }
+    }
+
+    for (const [id, view] of cursorViews.entries()) {
+      if (!activeRemoteIds.has(id)) {
+        cursorLayer.removeChild(view.container);
+        view.container.destroy({ children: true });
+        cursorViews.delete(id);
+      }
+    }
+
+    repositionCursors();
+
+    for (const listener of userListeners) {
+      listener(users);
+    }
+  }
+
+  function flushCursor(x: number, y: number): void {
+    localCursor = { x, y };
+    lastCursorSentAt = performance.now();
+    publishLocalState();
+  }
+
+  function onPointerMove(e: PointerEvent): void {
+    const rect = canvasApp.app.canvas.getBoundingClientRect();
+    const world = canvasApp.screenToWorld(e.clientX - rect.left, e.clientY - rect.top);
+    const now = performance.now();
+    const elapsed = now - lastCursorSentAt;
+
+    if (elapsed >= CURSOR_THROTTLE_MS) {
+      if (pendingCursorTimer !== null) {
+        window.clearTimeout(pendingCursorTimer);
+        pendingCursorTimer = null;
+      }
+      flushCursor(world.x, world.y);
+    } else if (pendingCursorTimer === null) {
+      pendingCursorTimer = window.setTimeout(() => {
+        pendingCursorTimer = null;
+        flushCursor(world.x, world.y);
+      }, CURSOR_THROTTLE_MS - elapsed);
+    }
+  }
+
+  function onPointerLeave(): void {
+    if (pendingCursorTimer !== null) {
+      window.clearTimeout(pendingCursorTimer);
+      pendingCursorTimer = null;
+    }
+    localCursor = null;
+    publishLocalState();
+  }
+
+  awareness.on('change', syncRemoteCursors);
+  const unsubCam = canvasApp.onCameraChange(repositionCursors);
+
+  canvasApp.app.canvas.addEventListener('pointermove', onPointerMove);
+  canvasApp.app.canvas.addEventListener('pointerleave', onPointerLeave);
+
+  publishLocalState();
+  syncRemoteCursors();
+
+  return {
+    getUsers,
+    getLocalColor: () => localColor,
+    setLocalName(name: string) {
+      localName = name;
+      publishLocalState();
+    },
+    setLocalSelection(selection: string[]) {
+      localSelection = selection;
+      publishLocalState();
+    },
+    onUsersChange(listener) {
+      userListeners.add(listener);
+      listener(getUsers());
+      return () => userListeners.delete(listener);
+    },
+    destroy() {
+      if (pendingCursorTimer !== null) {
+        window.clearTimeout(pendingCursorTimer);
+      }
+      awareness.off('change', syncRemoteCursors);
+      unsubCam();
+      canvasApp.app.canvas.removeEventListener('pointermove', onPointerMove);
+      canvasApp.app.canvas.removeEventListener('pointerleave', onPointerLeave);
+      for (const view of cursorViews.values()) {
+        cursorLayer.removeChild(view.container);
+        view.container.destroy({ children: true });
+      }
+      cursorViews.clear();
+      canvasApp.overlayLayer.removeChild(cursorLayer);
+      cursorLayer.destroy({ children: true });
+    },
+  };
+}
