@@ -16,6 +16,7 @@ import { createPropertiesPanel } from './ui/properties-panel.ts';
 import { createLayersPanel } from './ui/layers-panel.ts';
 import { createSyncProvider, type SyncController } from './sync/provider.ts';
 import { createAdhocProvider, type AdhocProvider } from './sync/adhocProvider.ts';
+import { startBroadcastAdhoc } from './sync/transport/broadcast.ts';
 import { bindUndoShortcuts, undoController, type UndoController } from './doc/undo.ts';
 import { doc, objects, order, localOrigin } from './doc/schema.ts';
 
@@ -107,6 +108,7 @@ async function bootstrap(): Promise<void> {
       localOrigin: typeof localOrigin;
       sync: SyncController;
       adhoc: AdhocProvider;
+      startBroadcastAdhoc: typeof startBroadcastAdhoc;
       awareness: AwarenessController;
       undo: UndoController;
       canvasApp: typeof canvasApp;
@@ -125,6 +127,7 @@ async function bootstrap(): Promise<void> {
     localOrigin,
     sync,
     adhoc,
+    startBroadcastAdhoc,
     awareness,
     undo: undoController,
     canvasApp,

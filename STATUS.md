@@ -1,11 +1,11 @@
 # STATUS (agents update this after every task)
 
 ## RESUME POINT
-- **Last finished task:** H1 — Built `Transport` abstraction (`src/sync/transport/types.ts`, `src/sync/transport/websocket.ts`) and `createAdhocProvider` (`src/sync/adhocProvider.ts`) using `y-protocols/sync` + `y-protocols/awareness` with per-transport origin tokens (no echo loops), plus updated status chip (`Cloud` / `Ad Hoc (n peers)` / `Offline`) and `Ad Hoc` button in `src/ui/status-bar.ts`.
-- **Task in progress:** H2 — Mode A (`src/sync/transport/broadcast.ts`: BroadcastChannel transport for same-device tabs) + verify with server stopped.
-- **Files touched in Ad Hoc Mode:** `package.json`, `package-lock.json`, `src/sync/transport/types.ts`, `src/sync/transport/websocket.ts`, `src/sync/adhocProvider.ts`, `src/ui/status-bar.ts`, `src/style.css`, `src/main.ts`, `STATUS.md`.
+- **Last finished task:** H2 — Mode A (`src/sync/transport/broadcast.ts`: BroadcastChannel multi-tab transport with per-tab virtual peers and automatic SyncStep1/2 + awareness). Verified in two Chrome tabs with Cloud WS offline (`Ad Hoc (1 peer)`, matching hashes, per-user undo).
+- **Task in progress:** H3 — Mode B (`server/host.ts` + `npm run host`: serves `dist/` statically + `y-websocket` on LAN IP, exposes `/api/info` with detected LAN IPs & URLs).
+- **Files touched in Ad Hoc Mode:** `package.json`, `package-lock.json`, `src/sync/transport/types.ts`, `src/sync/transport/websocket.ts`, `src/sync/transport/broadcast.ts`, `src/sync/adhocProvider.ts`, `src/ui/status-bar.ts`, `src/style.css`, `src/main.ts`, `STATUS.md`.
 - **Known bugs:** None observed.
-- **Next 3 tasks:** H2 (Mode A BroadcastChannel), H3 (Mode B `npm run host` LAN server + `/api/info`), H4 (`src/ui/adhocPanel.ts`).
+- **Next 3 tasks:** H3 (`npm run host` server), H4 (`src/ui/adhocPanel.ts` UI + QR code), H5 (Mode C WebRTC manual signaling).
 
 ## Task Table
 
