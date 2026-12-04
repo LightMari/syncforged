@@ -50,6 +50,7 @@ export function generateRoomCode(): string {
 export function buildRoomUrl(room: string): string {
   const url = new URL(window.location.href);
   url.searchParams.set('room', room);
+  url.searchParams.delete('adhoc');
   return url.toString();
 }
 

@@ -139,7 +139,9 @@ export function createAdhocPanel(
 
   let activeTab: TabId = 'host';
   let bcSession: BroadcastSession | null = null;
+  let autoBcSession: BroadcastSession | null = null;
   let lanTransport: Transport | null = null;
+  let manualBcDisabled = false;
 
   function switchTab(tab: TabId): void {
     activeTab = tab;
@@ -161,6 +163,11 @@ export function createAdhocPanel(
   }
 
   function connectLanTransport(wsUrl: string, targetRoom: string, label: string): void {
+    errorEl.style.display = 'none';
+    if (autoBcSession) {
+      autoBcSession.close();
+      autoBcSession = null;
+    }
     if (lanTransport) {
       adhoc.removeTransport(lanTransport.id);
       lanTransport = null;
@@ -279,17 +286,31 @@ export function createAdhocPanel(
       return;
     }
     if (parsed.room && parsed.room !== roomId) {
-      // Navigate to the host's room on that host or current origin
+      // Preserve target LAN WebSocket across the room navigation reload
       const nextUrl = new URL(window.location.href);
       nextUrl.searchParams.set('room', parsed.room);
+      nextUrl.searchParams.set('lan', parsed.wsUrl);
       window.location.assign(nextUrl.toString());
       return;
     }
     connectLanTransport(parsed.wsUrl, roomId, `LAN Host (${parsed.wsUrl})`);
   });
 
+  function startManualBroadcast(): void {
+    if (autoBcSession) {
+      autoBcSession.close();
+      autoBcSession = null;
+    }
+    if (!bcSession) {
+      manualBcDisabled = false;
+      bcSession = startBroadcastAdhoc(adhoc, roomId, getUserName());
+      renderAdhocState(adhoc.getState());
+    }
+  }
+
   toggleBcBtn.addEventListener('click', () => {
     if (bcSession) {
+      manualBcDisabled = true;
       bcSession.close();
       bcSession = null;
       if (adhoc.getState().peers.length === 0) {
@@ -297,19 +318,26 @@ export function createAdhocPanel(
       }
       renderAdhocState(adhoc.getState());
     } else {
-      bcSession = startBroadcastAdhoc(adhoc, roomId, getUserName());
-      renderAdhocState(adhoc.getState());
+      startManualBroadcast();
     }
   });
 
   openBcTabBtn.addEventListener('click', () => {
-    window.open(window.location.href, '_blank', 'noopener');
+    startManualBroadcast();
+    const nextUrl = new URL(window.location.href);
+    nextUrl.searchParams.set('adhoc', 'tabs');
+    window.open(nextUrl.toString(), '_blank', 'noopener');
   });
 
   disconnectAllBtn.addEventListener('click', () => {
+    manualBcDisabled = true;
     if (bcSession) {
       bcSession.close();
       bcSession = null;
+    }
+    if (autoBcSession) {
+      autoBcSession.close();
+      autoBcSession = null;
     }
     if (lanTransport) {
       lanTransport = null;
@@ -394,6 +422,47 @@ export function createAdhocPanel(
   closeBtn.addEventListener('click', close);
   const unsubAdhoc = adhoc.onStateChange(renderAdhocState);
   const unsubAw = awareness.onUsersChange(() => renderAdhocState(adhoc.getState()));
+  const unsubSync = sync.onStatusChange((cloudStatus) => {
+    // When Cloud server (:1234) is unreachable and user did NOT manually go offline,
+    // fall back to Same-Device BroadcastChannel so local browser tabs still collaborate.
+    if (sync.isManuallyOffline() || cloudStatus === 'online') {
+      if (autoBcSession) {
+        autoBcSession.close();
+        autoBcSession = null;
+        if (!bcSession && !lanTransport && adhoc.getState().peers.length === 0) {
+          adhoc.setMode('offline');
+        }
+      }
+      return;
+    }
+    if (
+      cloudStatus === 'offline' &&
+      !manualBcDisabled &&
+      !bcSession &&
+      !autoBcSession &&
+      !lanTransport &&
+      adhoc.getState().mode === 'offline'
+    ) {
+      try {
+        autoBcSession = startBroadcastAdhoc(adhoc, roomId, getUserName());
+      } catch {
+        // BroadcastChannel unsupported
+      }
+    }
+  });
+
+  const urlParams = new URLSearchParams(window.location.search);
+  const lanParam = urlParams.get('lan')?.trim();
+  const adhocParam = urlParams.get('adhoc')?.trim();
+
+  if (lanParam) {
+    const parsedLan = normalizeHostWsUrl(lanParam);
+    if (parsedLan) {
+      connectLanTransport(parsedLan.wsUrl, roomId, `LAN Host (${parsedLan.wsUrl})`);
+    }
+  } else if (adhocParam === 'tabs') {
+    startManualBroadcast();
+  }
 
   // Auto-detect if this tab was served by `npm run host`
   void probeHostServer(true);
@@ -406,7 +475,9 @@ export function createAdhocPanel(
     destroy() {
       unsubAdhoc();
       unsubAw();
+      unsubSync();
       bcSession?.close();
+      autoBcSession?.close();
       panel.remove();
     },
   };

@@ -1,9 +1,9 @@
 # STATUS (agents update this after every task)
 
 ## RESUME POINT
-- **Last finished task:** U8 — Unified `140ms cubic-bezier(0.22, 1, 0.36, 1)` transitions, removed pulsing animation and hover scale jumps, credited `@heydamir`'s `unslop` (CC BY 4.0) in `README.md`, verified across two Chrome windows (shortcuts, undo/redo, offline/online chip, hash parity `bcf55b5c`/`31debbc2`), and confirmed headless FPS improved from `4.9` -> `9.5` FPS @500 objects (`43/501` visible) after removing `backdrop-filter`.
-- **Task in progress:** None — Unslop milestone (U1–U8) complete.
-- **Files touched in Ad Hoc / Unslop:** `package.json`, `package-lock.json`, `src/tokens.ts`, `src/style.css`, `src/main.ts`, `src/render/*`, `src/tools/*`, `src/sync/awareness.ts`, `src/ui/*`, `README.md`, `STATUS.md`.
+- **Last finished task:** Collab fix — Fixed `Ad Hoc -> Same-Device -> Open 2nd Tab` (`?adhoc=tabs` auto-connect), `Ad Hoc -> Join (LAN)` cross-room `?lan=` persistence + auto-connect, `autoBcSession` fallback when Cloud `:1234` is unreachable (`!manualOffline`), `broadcast.ts` hello/label ordering, `adhocProvider.ts` reconnect awareness tracking, and `server/host.ts` `.woff/.woff2` MIME types.
+- **Task in progress:** None — all checks green and pushed.
+- **Files touched in Ad Hoc / Unslop / Collab:** `src/ui/adhocPanel.ts`, `src/sync/transport/broadcast.ts`, `src/sync/adhocProvider.ts`, `src/ui/room-modal.ts`, `server/host.ts`, `STATUS.md`.
 - **Known bugs:** None observed.
 - **Next 3 tasks:** Demo prep and headed GPU FPS check on laptop.
 

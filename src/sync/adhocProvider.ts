@@ -141,14 +141,7 @@ export function createAdhocProvider(
 
     if (messageType === MESSAGE_AWARENESS) {
       const update = decoding.readVarUint8Array(decoder);
-      // Track clientIDs sent over this transport so we can clean them up on close
-      const beforeClients = new Set(awareness.getStates().keys());
       awarenessProtocol.applyAwarenessUpdate(awareness, update, entry.originToken);
-      for (const clientId of awareness.getStates().keys()) {
-        if (clientId !== doc.clientID && !beforeClients.has(clientId)) {
-          entry.controlledAwarenessIds.add(clientId);
-        }
-      }
       return;
     }
 
@@ -177,9 +170,23 @@ export function createAdhocProvider(
     { added, updated, removed }: { added: number[]; updated: number[]; removed: number[] },
     origin: unknown
   ): void {
-    if (attached.size === 0) return;
     const changed = added.concat(updated, removed);
-    if (changed.length === 0) return;
+    for (const entry of attached.values()) {
+      if (origin === entry.originToken) {
+        for (const cid of added) {
+          if (cid !== doc.clientID) entry.controlledAwarenessIds.add(cid);
+        }
+        for (const cid of updated) {
+          if (cid !== doc.clientID) entry.controlledAwarenessIds.add(cid);
+        }
+        for (const cid of removed) {
+          entry.controlledAwarenessIds.delete(cid);
+        }
+        break;
+      }
+    }
+
+    if (attached.size === 0 || changed.length === 0) return;
 
     const encoder = encoding.createEncoder();
     encoding.writeVarUint(encoder, MESSAGE_AWARENESS);

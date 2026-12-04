@@ -25,6 +25,7 @@ export function startBroadcastAdhoc(
 
   interface VirtualPeer {
     transport: Transport;
+    setLabel: (label: string) => void;
     emitMessage: (data: Uint8Array) => void;
     emitClose: () => void;
   }
@@ -34,17 +35,25 @@ export function startBroadcastAdhoc(
 
   function ensurePeer(remoteId: string, remoteLabel: string): VirtualPeer {
     const existing = peers.get(remoteId);
-    if (existing) return existing;
+    if (existing) {
+      if (remoteLabel && remoteLabel !== 'Same-device') {
+        existing.setLabel(remoteLabel);
+      }
+      return existing;
+    }
 
     const msgListeners = new Set<(data: Uint8Array) => void>();
     const openListeners = new Set<() => void>();
     const closeListeners = new Set<() => void>();
     const errListeners = new Set<(msg: string) => void>();
     let open = true;
+    let currentLabel = remoteLabel;
 
     const transport: Transport = {
       id: remoteId,
-      label: `${remoteLabel} (Tab)`,
+      get label() {
+        return `${currentLabel} (Tab)`;
+      },
       isOpen: () => open && !closed,
       send(data: Uint8Array) {
         if (!open || closed) return;
@@ -82,6 +91,9 @@ export function startBroadcastAdhoc(
 
     const vp: VirtualPeer = {
       transport,
+      setLabel(nextLabel: string) {
+        currentLabel = nextLabel;
+      },
       emitMessage(data: Uint8Array) {
         for (const cb of msgListeners) cb(data);
       },
@@ -102,7 +114,6 @@ export function startBroadcastAdhoc(
 
     if (pkt.kind === 'hello') {
       const isNew = !peers.has(pkt.from);
-      ensurePeer(pkt.from, pkt.label || 'Same-device');
       if (isNew) {
         channel.postMessage({
           kind: 'hello',
@@ -110,6 +121,7 @@ export function startBroadcastAdhoc(
           label: localLabel,
         } satisfies BcPacket);
       }
+      ensurePeer(pkt.from, pkt.label || 'Same-device');
       return;
     }
 
