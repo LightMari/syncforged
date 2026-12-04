@@ -1,4 +1,3 @@
-import QRCode from 'qrcode';
 import { COPY_FEEDBACK_MS } from '../constants.ts';
 import { qs, qsButton, qsTextArea } from './dom.ts';
 
@@ -49,6 +48,7 @@ export async function renderQr(canvas: HTMLCanvasElement, token: string): Promis
     ctx.fillText('Use Copy button', 18, 78);
     return;
   }
+  const { default: QRCode } = await import('qrcode');
   await QRCode.toCanvas(canvas, token, {
     width: 132,
     margin: 1,

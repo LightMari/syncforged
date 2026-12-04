@@ -1,10 +1,10 @@
 # STATUS (agents update this after every task)
 
 ## RESUME POINT
-- **Last finished task:** Q5 — Expanded headless test suites to 8 files / 38 tests (`tests/doc-api.test.ts`, `tests/property.test.ts` with `fast-check` across 3–5 docs, `tests/ws-relay.test.ts` covering Node WS relay/persistence/origin/room/payload/malformed/rate-limit/capacity security, `tests/tools-math.test.ts`, plus expanded `tests/adhoc.test.ts` and `tests/image.test.ts`), configured Vitest V8 thresholds in `vitest.config.ts` (`90%` S/F/L, `85%` B -> measured `95.54% S / 87.82% B / 97.07% F / 98.01% L` over headless core), added 2-context offline concurrent merge + per-user undo Playwright suite `e2e/scenario.spec.ts` (`4/4` Playwright tests passing), added `.github/workflows/ci.yml` + badge, and updated `TESTING.md` & `README.md`.
-- **Task in progress:** Ready for Q6 (Efficiency regression guard: Vite bundle check & lazy-loading QR/panel if helpful, headless FPS benchmark at `0 / 500 / 1000` objects, full `npm run verify`, final manual-check report).
-- **Files touched in Q5:** `knip.json`, `vitest.config.ts`, `tests/{adhoc,doc-api,image,property,tools-math,ws-relay}.test.ts`, `e2e/scenario.spec.ts`, `.github/workflows/ci.yml`, `TESTING.md`, `README.md`, `STATUS.md`.
-- **Next 3 tasks:** Q6 (FPS/bundle regression guard + `npm run verify` + honest manual device check summary).
+- **Last finished task:** Q6 — Code-split `vendor-yjs` (`94.64 kB` / `28.94 kB` gzip) in `vite.config.ts` and lazy-loaded `qrcode` (`23.46 kB` / `8.86 kB` gzip) in `src/ui/adhoc-host-view.ts` & `src/ui/webrtc-dom.ts`, cutting the main entry bundle `dist/assets/index-*.js` by `46%` from `576.83 kB` (`179.30 kB` gzip) down to `311.38 kB` (`97.10 kB` gzip) with zero chunks >500 kB; verified zero per-frame allocations added to the Pixi ticker; re-measured headless Chrome (`1280×800`, SwiftShader) FPS across `0 / 500 / 1000` objects (`37.9 / 9.7 / 5.7` avg FPS, `0 / 45 / 90` culled visible); verified full `format:check`, `knip`, `madge`, and `npm run verify`.
+- **Task in progress:** All Q1–Q6 stages complete cleanly. Pending only manual hardware/device passes (NVDA/VoiceOver screen-reader sweep and physical-device hotspot/LAN tests).
+- **Files touched in Q6:** `vite.config.ts`, `src/ui/adhoc-host-view.ts`, `src/ui/webrtc-dom.ts`, `README.md`, `STATUS.md`.
+- **Next 3 tasks:** Physical demo prep (headed GPU FPS check, NVDA/VoiceOver pass, two-device hotspot smoke check).
 
 ## Task Table
 
@@ -29,11 +29,13 @@
 | Q3 | Antigravity | done | 0 `@axe-core/playwright` violations across light/dark views & panels, landmarks, roving-tabindex toolbar, modal focus trap, live region, ARIA Layers tree, WCAG contrast `>=4.5:1`, `prefers-reduced-motion` |
 | Q4 | Antigravity | done | CSP headers (`vercel.json`), WS server `maxPayload`/origin/room/IP/rate limits, malformed frame guard, doc/stroke/text/image caps, `dependabot.yml`, `SECURITY.md`, `0` audit vulns |
 | Q5 | Antigravity | done | `8` Vitest files / `38` tests (`95.54% S / 87.82% B / 97.07% F / 98.01% L` headless core), `fast-check` 3–5 peer property test, WS relay/security suite, Playwright 2-client offline merge + undo E2E, `.github/workflows/ci.yml`, `TESTING.md` |
+| Q6 | Antigravity | done | Dynamic `qrcode` + `vendor-yjs` chunk split (`index-*.js` `311.38 kB` / `97.10 kB` gzip, `0` chunks >500 kB), FPS @`0/500/1000` (`37.9 / 9.7 / 5.7` avg FPS, `0/45/90` culled visible in SwiftShader), full `verify` green |
 
 ## Measured results (fill with real numbers only)
 - FPS @100 / 500 / 1000 objects (pre-Figma O8): `10.7` / `10.9` / `11.2` avg FPS while panning continuously in headless Chrome (empty 0-obj baseline: `11.1` FPS; culled visible `48/100`, `42/500`, `48/1000`).
 - FPS @500 objects (with Figma side panels, F8 before unslop): `4.9` avg FPS (`42/500` culled visible) in headless Chrome SwiftShader software WebGL (empty 0-obj baseline: `6.0` FPS).
 - FPS @500 objects (after Unslop U1–U8): `9.5` avg FPS (`43/501` culled visible) at `1280×800` and `3.3` avg FPS (`67/504` visible with ProofPanel open at `1440×900`) in headless Chrome SwiftShader; empty 0-obj baseline: `11.8` FPS. Record headed hardware-GPU FPS on demo laptop during final prep.
+- Q6 regression guard FPS (`1280×800` headless Chrome SwiftShader, production preview build): `37.9` avg FPS @ `0` objects (`0` visible), `9.7` avg FPS @ `500` objects (`45` visible culled), `5.7` avg FPS @ `1000` objects (`90` visible culled). Main bundle `dist/assets/index-*.js` = `311.38 kB` (`97.10 kB` gzip) + `vendor-yjs` `94.64 kB` (`28.94 kB` gzip) + lazy `qrcode` chunk `23.46 kB` (`8.86 kB` gzip).
 - Convergence time (5 clients, 1000 objects): `134.66–268.25 ms` across Vitest runs (`tests/sync.test.ts`, random offline edits across 5 peers × 200 objects).
 - Ad Hoc Chrome verification:
   - Mode A (`BroadcastChannel`, Cloud offline): tabs converged on `1ceb0800` (`mode: "local-tabs"`, `connectedCount: 1`).

@@ -1,4 +1,3 @@
-import QRCode from 'qrcode';
 import type { AwarenessController } from '../sync/awareness.ts';
 import type { AdhocProvider, AdhocState } from '../sync/adhocProvider.ts';
 import type { SyncController } from '../sync/provider.ts';
@@ -69,11 +68,13 @@ function wireHostCardActions(opts: {
 }): void {
   const { hostInfoBox, shareUrl, targetWs, roomId, hostLabel, connectLanTransport } = opts;
   qs(hostInfoBox, '[data-role="host-url"]').textContent = shareUrl;
-  void QRCode.toCanvas(qs<HTMLCanvasElement>(hostInfoBox, '[data-role="host-qr"]'), shareUrl, {
-    width: 132,
-    margin: 1,
-    color: { dark: '#111318', light: '#F8FAFC' },
-  });
+  void import('qrcode').then(({ default: QRCode }) =>
+    QRCode.toCanvas(qs<HTMLCanvasElement>(hostInfoBox, '[data-role="host-qr"]'), shareUrl, {
+      width: 132,
+      margin: 1,
+      color: { dark: '#111318', light: '#F8FAFC' },
+    })
+  );
   const copyBtn = qsButton(hostInfoBox, '[data-action="copy-host-url"]');
   copyBtn.addEventListener('click', () => {
     void navigator.clipboard?.writeText(shareUrl).then(() => {
