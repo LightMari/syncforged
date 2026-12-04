@@ -1254,6 +1254,121 @@ body,
   cursor: pointer;
 }
 
+/* Left Layers panel */
+.sf-layers-scroll {
+  flex: 1;
+  overflow-y: auto;
+  overflow-x: hidden;
+  position: relative;
+}
+
+.sf-layers-spacer {
+  position: relative;
+  width: 100%;
+}
+
+.sf-layer-row {
+  position: absolute;
+  left: 0;
+  right: 0;
+  height: 30px;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  padding-right: 8px;
+  font-size: 12.5px;
+  font-weight: 500;
+  color: var(--sf-text);
+  cursor: pointer;
+  border-left: 2px solid transparent;
+}
+
+.sf-layer-row:hover {
+  background: rgba(255, 255, 255, 0.05);
+}
+
+.sf-layer-row.is-selected {
+  background: rgba(125, 169, 255, 0.18);
+  border-left-color: var(--sf-info);
+}
+
+.sf-layer-row.is-hidden-layer .sf-layer-name,
+.sf-layer-row.is-hidden-layer .sf-layer-glyph {
+  opacity: 0.42;
+}
+
+.sf-layer-row.drop-above {
+  box-shadow: inset 0 2px 0 var(--sf-accent);
+}
+
+.sf-layer-row.drop-below {
+  box-shadow: inset 0 -2px 0 var(--sf-accent);
+}
+
+.sf-layer-chevron {
+  appearance: none;
+  border: none;
+  background: transparent;
+  color: var(--sf-text-muted);
+  width: 14px;
+  padding: 0;
+  font-size: 11px;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+.sf-layer-glyph {
+  width: 16px;
+  text-align: center;
+  font-size: 12px;
+  color: var(--sf-accent);
+  flex-shrink: 0;
+}
+
+.sf-layer-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.sf-layer-rename-input {
+  flex: 1;
+  min-width: 0;
+  height: 22px;
+  padding: 0 6px;
+  border-radius: 5px;
+  border: 1px solid var(--sf-accent);
+  background: #11141c;
+  color: var(--sf-text);
+  font-size: 12px;
+  outline: none;
+  user-select: text;
+}
+
+.sf-layer-act {
+  appearance: none;
+  border: none;
+  background: transparent;
+  color: var(--sf-text-muted);
+  font-size: 11.5px;
+  padding: 2px 3px;
+  border-radius: 5px;
+  cursor: pointer;
+  opacity: 0.45;
+  flex-shrink: 0;
+}
+
+.sf-layer-row:hover .sf-layer-act,
+.sf-layer-act.is-on {
+  opacity: 1;
+}
+
+.sf-layer-act.is-on {
+  color: var(--sf-accent);
+}
+
 @media (max-width: 960px) {
   .sf-tool-label,
   .sf-kbd {

@@ -1,11 +1,11 @@
 # STATUS (agents update this after every task)
 
 ## RESUME POINT
-- **Last finished task:** F3 — Built Right Properties panel (`src/ui/properties-panel.ts`) with per-field Yjs writes (X, Y, W, H, Rotation, Corner Radius, Opacity, Fill, Stroke + Width, Typography, Frame clipContent) and `"Mixed"` multi-select support. Verified in two Chrome windows (fill sync + undo + offline same-rect fill & radius merge + Mixed placeholder).
-- **Task in progress:** F4 — Left Layers panel (`src/ui/layers-panel.ts`: tree in z-order, click to select, double-click rename, eye toggle, lock toggle, drag-reorder, keyed diff updates).
-- **Files touched in Figma features:** `src/doc/schema.ts`, `src/doc/api.ts`, `ARCHITECTURE.md`, `src/render/scene.ts`, `src/render/shapes/*`, `src/tools/*`, `src/ui/toolbar.ts`, `src/ui/palette.ts`, `src/ui/text-editor.ts`, `src/ui/properties-panel.ts`, `src/style.css`, `src/main.ts`, `STATUS.md`.
+- **Last finished task:** F4 — Built Left Layers panel (`src/ui/layers-panel.ts`) with virtualized/keyed-diff z-order tree, click/Shift-click selection, inline double-click rename, lock & visibility toggles, and drag-to-reorder. Verified in two Chrome windows (rename sync + lock/hide hit-testing).
+- **Task in progress:** F5 — Frames parent/child movement, Text tool, Group/Ungroup UI & two-window verification.
+- **Files touched in Figma features:** `src/doc/schema.ts`, `src/doc/api.ts`, `ARCHITECTURE.md`, `src/render/scene.ts`, `src/render/shapes/*`, `src/tools/*`, `src/ui/toolbar.ts`, `src/ui/palette.ts`, `src/ui/text-editor.ts`, `src/ui/properties-panel.ts`, `src/ui/layers-panel.ts`, `src/style.css`, `src/main.ts`, `STATUS.md`.
 - **Known bugs:** None observed.
-- **Next 3 tasks:** F4 (Left Layers panel), F5 (Frames + Text + Group/Ungroup), F6 (Figma shortcuts + duplicate + copy/paste + z-order).
+- **Next 3 tasks:** F5 (Frames/Text/Group verification), F6 (Figma shortcuts, duplicate, copy/paste, z-order), F7 (Snapping guides & remote selection outlines).
 
 ## Task Table
 

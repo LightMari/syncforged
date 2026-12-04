@@ -13,6 +13,7 @@ import { createAwarenessController, type AwarenessController } from './sync/awar
 import { createUserList } from './ui/user-list.ts';
 import { createRoomModal, type RoomModalHandle } from './ui/room-modal.ts';
 import { createPropertiesPanel } from './ui/properties-panel.ts';
+import { createLayersPanel } from './ui/layers-panel.ts';
 import { createSyncProvider, type SyncController } from './sync/provider.ts';
 import { bindUndoShortcuts, undoController, type UndoController } from './doc/undo.ts';
 import { doc, objects, order, localOrigin } from './doc/schema.ts';
@@ -49,6 +50,7 @@ async function bootstrap(): Promise<void> {
   createColorPalette(toolbar.element, toolManager);
   bindUndoShortcuts(undoController);
   createPropertiesPanel(document.body, toolManager);
+  createLayersPanel(document.body, toolManager);
   const statusBar = createStatusBar(document.body, canvasApp, scene, userController);
   statusBar.setManagedBySync(true);
   sync.onStatusChange((status) => {
