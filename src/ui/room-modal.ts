@@ -118,8 +118,8 @@ export function createRoomModal(
   card.innerHTML = `
     <div class="sf-room-modal-head">
       <div>
-        <h2 class="sf-modal-title">Rooms &amp; Collaborators</h2>
-        <p class="sf-room-sub">Create a new shared room, join by code or link, or invite teammates.</p>
+        <h2 class="sf-modal-title">Rooms</h2>
+        <p class="sf-room-sub">Create a shared room, join by link, or invite teammates</p>
       </div>
       <button type="button" class="sf-proof-close" data-action="close" aria-label="Close">${ICONS.close()}</button>
     </div>
@@ -201,7 +201,7 @@ export function createRoomModal(
     await copyText(url);
     const btn = feedbackBtn ?? copyInviteBtn;
     const prev = btn.textContent ?? 'Copy link';
-    btn.textContent = 'Copied!';
+    btn.textContent = 'Copied';
     window.setTimeout(() => {
       if (btn.isConnected) btn.textContent = prev;
     }, 1600);

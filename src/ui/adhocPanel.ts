@@ -60,14 +60,14 @@ export function createAdhocPanel(
   panel.innerHTML = `
     <div class="sf-adhoc-head">
       <div class="sf-adhoc-brand">
-        <span class="sf-psp-badge">PSP AD HOC MODE</span>
+        <span class="sf-psp-badge">Ad Hoc Mode</span>
         <span class="sf-adhoc-subtitle" data-role="mode-text">Idle</span>
       </div>
       <button type="button" class="sf-proof-close" data-action="close" aria-label="Close">${ICONS.close()}</button>
     </div>
 
     <div class="sf-adhoc-note">
-      No internet required. Devices must share a hotspot or Wi-Fi (guest networks with client isolation may block device-to-device traffic).
+      No internet required. Devices must share a hotspot or Wi-Fi (guest networks with client isolation may block peer traffic).
     </div>
 
     <div class="sf-adhoc-tabs" role="tablist">
@@ -253,7 +253,7 @@ export function createAdhocPanel(
 
     copyBtn.addEventListener('click', () => {
       void navigator.clipboard?.writeText(shareUrl).then(() => {
-        copyBtn.textContent = 'Copied!';
+        copyBtn.textContent = 'Copied';
         window.setTimeout(() => {
           if (copyBtn.isConnected) copyBtn.textContent = 'Copy URL';
         }, 1500);
@@ -348,7 +348,7 @@ export function createAdhocPanel(
       const empty = document.createElement('span');
       empty.className = 'sf-room-empty';
       empty.textContent =
-        state.mode === 'offline' ? 'No active Ad Hoc links.' : 'Waiting for nearby peers to join…';
+        state.mode === 'offline' ? 'No active links' : 'Waiting for nearby peers';
       peerListEl.appendChild(empty);
     } else {
       for (const peer of state.peers) {

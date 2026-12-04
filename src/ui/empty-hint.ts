@@ -10,16 +10,14 @@ export function createEmptyHint(host: HTMLElement, scene: SceneController): Empt
   el.className = 'sf-empty-hint';
   el.innerHTML = `
     <div class="sf-empty-card">
-      <div class="sf-empty-badge">Offline-First Canvas</div>
-      <h1 class="sf-empty-title">Start sketching on SyncForge</h1>
+      <h1 class="sf-empty-title">Empty canvas</h1>
       <p class="sf-empty-sub">
-        Select a tool below — press <kbd>N</kbd> for Sticky Note, <kbd>R</kbd> for Rectangle,
-        <kbd>A</kbd> for Arrow, or <kbd>P</kbd> for Pen.
+        Pick a tool below — <kbd>N</kbd> Note, <kbd>R</kbd> Rect, <kbd>A</kbd> Arrow, <kbd>P</kbd> Pen
       </p>
       <div class="sf-empty-tips">
-        <span><strong>Pan:</strong> Space + Drag or Middle Mouse</span>
-        <span><strong>Zoom:</strong> Mouse Wheel</span>
-        <span><strong>Edit Note:</strong> Double-click</span>
+        <span><strong>Pan</strong> Space + Drag</span>
+        <span><strong>Zoom</strong> Scroll</span>
+        <span><strong>Edit</strong> Double-click</span>
       </div>
     </div>
   `;

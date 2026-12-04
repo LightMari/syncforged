@@ -64,7 +64,7 @@ export function createStatusBar(
     </button>
     <span class="sf-status-chip is-local" data-role="status">
       <span class="sf-status-dot"></span>
-      <span data-role="status-label">Local Only</span>
+      <span data-role="status-label">Local</span>
     </span>
     <button type="button" class="sf-adhoc-btn" data-role="adhoc-toggle" title="PSP-style Ad Hoc offline collaboration (Same-device, LAN Host, or WebRTC P2P)">
       Ad Hoc
@@ -123,13 +123,13 @@ export function createStatusBar(
 
     if (lastCloudStatus === 'online' && adhocInfo.active && adhocInfo.peerCount > 0) {
       statusChip.classList.add('is-online');
-      statusLabel.textContent = `Cloud + Ad Hoc (${adhocInfo.peerCount})`;
+      statusLabel.textContent = `Online + Ad Hoc · ${adhocInfo.peerCount}`;
       return;
     }
 
     if (lastCloudStatus === 'online') {
       statusChip.classList.add('is-online');
-      statusLabel.textContent = 'Cloud';
+      statusLabel.textContent = 'Online';
       return;
     }
 
@@ -137,15 +137,15 @@ export function createStatusBar(
       statusChip.classList.add('is-adhoc');
       statusLabel.textContent =
         adhocInfo.peerCount > 0
-          ? `Ad Hoc (${adhocInfo.peerCount} ${peerWord})`
-          : 'Ad Hoc (waiting)';
+          ? `Ad Hoc · ${adhocInfo.peerCount} ${peerWord}`
+          : 'Ad Hoc · waiting';
       return;
     }
 
     statusChip.classList.add(`is-${lastCloudStatus}`);
     if (lastCloudStatus === 'offline') statusLabel.textContent = 'Offline';
-    else if (lastCloudStatus === 'syncing') statusLabel.textContent = 'Syncing…';
-    else statusLabel.textContent = 'Local Only';
+    else if (lastCloudStatus === 'syncing') statusLabel.textContent = 'Syncing';
+    else statusLabel.textContent = 'Local';
   }
 
   function setConnectionStatus(status: ConnectionStatus): void {

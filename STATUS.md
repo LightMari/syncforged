@@ -1,11 +1,11 @@
 # STATUS (agents update this after every task)
 
 ## RESUME POINT
-- **Last finished task:** U3 — Added `src/ui/icons.ts` wrapping Lucide icons (`16px`, `1.5px` stroke) and replaced hand-drawn toolbar SVGs, layer panel emojis (`🔒`/`🔓`/`👁`/`🚫`/`✎`), ASCII chevrons, and `×` close glyphs across `toolbar.ts`, `layers-panel.ts`, `status-bar.ts`, `proof-panel.ts`, `room-modal.ts`, `adhocPanel.ts`.
-- **Task in progress:** U4 — Copy pass (remove exclamation marks like `Copied!`, remove trailing periods on short strings, concise plain labels, unify `Online`/`Syncing`/`Offline`/`Ad Hoc`).
-- **Files touched in Ad Hoc / Unslop:** `src/tokens.ts`, `src/style.css`, `src/ui/icons.ts`, `src/ui/toolbar.ts`, `src/ui/layers-panel.ts`, `src/ui/status-bar.ts`, `src/ui/proof-panel.ts`, `src/ui/room-modal.ts`, `src/ui/adhocPanel.ts`, `STATUS.md`.
+- **Last finished task:** U4 — Tightened UI copy across `status-bar.ts` (`Online`/`Syncing`/`Offline`/`Ad Hoc · n`), `empty-hint.ts`, `name-prompt.ts`, `room-modal.ts`, `adhocPanel.ts`, `webrtc.ts`, `properties-panel.ts` (removed exclamation marks, trailing periods on labels/hints, and shouty badge copy).
+- **Task in progress:** U5 — Type pass (import self-hosted `@fontsource/inter` 400/500/600 weights for offline use, set `tabular-nums`, remove uppercase wide tracking and `700`/`800` weights, enforce readable sizes `>=12–13px`).
+- **Files touched in Ad Hoc / Unslop:** `src/tokens.ts`, `src/style.css`, `src/ui/icons.ts`, `src/ui/status-bar.ts`, `src/ui/empty-hint.ts`, `src/ui/name-prompt.ts`, `src/ui/room-modal.ts`, `src/ui/adhocPanel.ts`, `src/sync/transport/webrtc.ts`, `src/ui/properties-panel.ts`, `STATUS.md`.
 - **Known bugs:** None observed.
-- **Next 3 tasks:** U4 (Copy), U5 (Type — self-hosted Inter + tabular-nums), U6 (Layout) → U8 (Motion & FPS verification).
+- **Next 3 tasks:** U5 (Type), U6 (Layout), U7 (Details) → U8 (Motion & FPS verification).
 
 ## Task Table
 

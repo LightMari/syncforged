@@ -543,7 +543,7 @@ export function mountWebRTCP2PPanel(
         setStatus(`Connected to ${peerLabel} via direct WebRTC DataChannel.`);
       });
 
-      setStatus('Answer ready! Send this Answer back to the Host to open the link.');
+      setStatus('Answer ready — send back to host to open the link');
     } catch (err) {
       setStatus(err instanceof Error ? err.message : 'Failed to create WebRTC Answer.', true);
       closePendingJoin();
@@ -564,7 +564,7 @@ export function mountWebRTCP2PPanel(
     btn.addEventListener('click', () => {
       if (!ta.value) return;
       void navigator.clipboard?.writeText(ta.value).catch(() => undefined);
-      btn.textContent = 'Copied!';
+      btn.textContent = 'Copied';
       setTimeout(() => {
         btn.textContent = idleText;
       }, 1500);

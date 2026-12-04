@@ -81,7 +81,7 @@ export function createPropertiesPanel(
       <span class="sf-panel-badge" data-role="sel-badge">None</span>
     </div>
     <div class="sf-panel-empty" data-role="empty">
-      Select any layer or shape to edit transform, fill, stroke, radius, opacity, and text styles.
+      Select a layer or shape to edit layout, colors, and typography
     </div>
     <div class="sf-prop-body" data-role="body" style="display:none">
       <div class="sf-prop-section">

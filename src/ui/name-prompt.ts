@@ -24,12 +24,12 @@ export function createUserNameController(host: HTMLElement): UserNameController 
   const card = document.createElement('form');
   card.className = 'sf-modal-card';
   card.innerHTML = `
-    <h2 class="sf-modal-title">Join SyncForge Board</h2>
-    <p class="sf-modal-desc">Choose the display name shown on your notes and live cursor.</p>
-    <input class="sf-modal-input" type="text" maxlength="24" placeholder="Your name (e.g. Maya)" required />
+    <h2 class="sf-modal-title">Display name</h2>
+    <p class="sf-modal-desc">Shown on your notes and live cursor</p>
+    <input class="sf-modal-input" type="text" maxlength="24" placeholder="Your name" required />
     <div class="sf-modal-actions">
       <button type="button" class="sf-btn sf-btn-ghost" data-action="skip">Continue as guest</button>
-      <button type="submit" class="sf-btn sf-btn-primary">Save name</button>
+      <button type="submit" class="sf-btn sf-btn-primary">Save</button>
     </div>
   `;
   backdrop.appendChild(card);
