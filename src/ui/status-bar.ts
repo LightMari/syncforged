@@ -1,5 +1,6 @@
 import type { CanvasApp } from '../render/app.ts';
 import type { SceneController } from '../render/scene.ts';
+import { ICONS } from './icons.ts';
 import type { UserNameController } from './name-prompt.ts';
 
 export type ConnectionStatus = 'online' | 'offline' | 'syncing' | 'local';
@@ -45,7 +46,7 @@ export function createStatusBar(
     <span class="sf-sep"></span>
     <button type="button" class="sf-room-chip" data-role="room-btn" title="Create, join, or share this room">
       Room: <strong data-role="room-name"></strong>
-      <span class="sf-room-caret">▾</span>
+      <span class="sf-room-caret">${ICONS.chevronDown(14)}</span>
     </button>
     <span class="sf-sep"></span>
     <span class="sf-count-chip" data-role="count">0 items</span>

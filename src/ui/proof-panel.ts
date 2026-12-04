@@ -5,6 +5,7 @@ import { doc, localOrigin, objects, order, type YObjectMap } from '../doc/schema
 import type { CanvasApp } from '../render/app.ts';
 import type { SceneController } from '../render/scene.ts';
 import type { SyncController } from '../sync/provider.ts';
+import { ICONS } from './icons.ts';
 
 export interface ProofPanelHandle {
   getHash(): string;
@@ -36,7 +37,7 @@ export function createProofPanel(
   panel.innerHTML = `
     <div class="sf-proof-head">
       <strong>Proof &amp; Performance</strong>
-      <button type="button" class="sf-proof-close" data-action="close" aria-label="Close">×</button>
+      <button type="button" class="sf-proof-close" data-action="close" aria-label="Close">${ICONS.close()}</button>
     </div>
     <dl class="sf-proof-grid">
       <dt>Doc Hash</dt><dd><code data-role="p-hash">00000000</code></dd>

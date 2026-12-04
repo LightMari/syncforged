@@ -7,6 +7,7 @@ import {
 } from '../doc/api.ts';
 import { objects, order, readObjectSnapshot, type CanvasObjectSnapshot, type ShapeType } from '../doc/schema.ts';
 import type { ToolManager } from '../tools/manager.ts';
+import { ICONS } from './icons.ts';
 
 export interface LayersPanelHandle {
   refresh(): void;
@@ -24,26 +25,26 @@ interface FlatLayerRow {
 
 const ROW_HEIGHT = 32;
 
-function typeGlyph(type: ShapeType): string {
+function typeIconSvg(type: ShapeType): string {
   switch (type) {
     case 'frame':
-      return '#';
+      return ICONS.frame();
     case 'group':
-      return '◫';
+      return ICONS.group();
     case 'note':
-      return '▤';
+      return ICONS.note();
     case 'rect':
-      return '▢';
+      return ICONS.rect();
     case 'ellipse':
-      return '◯';
+      return ICONS.ellipse();
     case 'line':
-      return '╱';
+      return ICONS.line();
     case 'arrow':
-      return '↗';
+      return ICONS.arrow();
     case 'text':
-      return 'T';
+      return ICONS.text();
     case 'stroke':
-      return '✎';
+      return ICONS.pen();
   }
 }
 
@@ -360,16 +361,20 @@ export function createLayersPanel(
         entry.el.classList.toggle('is-hidden-layer', !row.snap.visible);
         entry.el.classList.toggle('is-locked-layer', row.snap.locked);
 
-        entry.chevronBtn.textContent = row.hasChildren ? (row.collapsed ? '▸' : '▾') : '';
+        entry.chevronBtn.innerHTML = row.hasChildren
+          ? row.collapsed
+            ? ICONS.chevronRight(14)
+            : ICONS.chevronDown(14)
+          : '';
         entry.chevronBtn.style.visibility = row.hasChildren ? 'visible' : 'hidden';
 
-        entry.glyphEl.textContent = typeGlyph(row.snap.type);
+        entry.glyphEl.innerHTML = typeIconSvg(row.snap.type);
         if (editingLayerId !== row.id) {
           entry.nameEl.textContent = row.snap.name;
         }
-        entry.lockBtn.textContent = row.snap.locked ? '🔒' : '🔓';
+        entry.lockBtn.innerHTML = row.snap.locked ? ICONS.lock() : ICONS.unlock();
         entry.lockBtn.classList.toggle('is-on', row.snap.locked);
-        entry.eyeBtn.textContent = row.snap.visible ? '👁' : '🚫';
+        entry.eyeBtn.innerHTML = row.snap.visible ? ICONS.eye() : ICONS.eyeOff();
         entry.eyeBtn.classList.toggle('is-on', !row.snap.visible);
       }
 

@@ -5,6 +5,7 @@ import type { SyncController } from '../sync/provider.ts';
 import { startBroadcastAdhoc, type BroadcastSession } from '../sync/transport/broadcast.ts';
 import { createWebSocketTransport } from '../sync/transport/websocket.ts';
 import type { Transport } from '../sync/transport/types.ts';
+import { ICONS } from './icons.ts';
 
 interface HostApiInfo {
   hostMode?: boolean;
@@ -62,7 +63,7 @@ export function createAdhocPanel(
         <span class="sf-psp-badge">PSP AD HOC MODE</span>
         <span class="sf-adhoc-subtitle" data-role="mode-text">Idle</span>
       </div>
-      <button type="button" class="sf-proof-close" data-action="close" aria-label="Close">×</button>
+      <button type="button" class="sf-proof-close" data-action="close" aria-label="Close">${ICONS.close()}</button>
     </div>
 
     <div class="sf-adhoc-note">

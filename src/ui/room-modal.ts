@@ -1,3 +1,5 @@
+import { ICONS } from './icons.ts';
+
 const RECENT_ROOMS_KEY = 'syncforge:recent-rooms';
 
 export interface ActiveRoomInfo {
@@ -119,7 +121,7 @@ export function createRoomModal(
         <h2 class="sf-modal-title">Rooms &amp; Collaborators</h2>
         <p class="sf-room-sub">Create a new shared room, join by code or link, or invite teammates.</p>
       </div>
-      <button type="button" class="sf-proof-close" data-action="close" aria-label="Close">×</button>
+      <button type="button" class="sf-proof-close" data-action="close" aria-label="Close">${ICONS.close()}</button>
     </div>
 
     <div class="sf-room-section">

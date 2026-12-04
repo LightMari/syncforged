@@ -1,11 +1,11 @@
 # STATUS (agents update this after every task)
 
 ## RESUME POINT
-- **Last finished task:** U2 — Applied Light default neutral graphite palette (`#FAFAFA`/`#FFFFFF`/`#F4F4F5`) + single Cobalt accent (`#2563EB`) across `style.css`, Pixi grid/frames/notes/text/selection handles/snap guides, collaborator cursors, and swatches; removed all `backdrop-filter` blurs and neon glows.
-- **Task in progress:** U3 — Icons pass (replace custom toolbar SVGs, layers emoji/dingbats, undo/redo/close/caret glyphs with Lucide `16px` `1.5px`-stroke line icons).
-- **Files touched in Ad Hoc / Unslop:** `src/tokens.ts`, `src/style.css`, `src/main.ts`, `src/render/app.ts`, `src/render/shapes/*`, `src/tools/*`, `src/sync/awareness.ts`, `src/ui/palette.ts`, `src/ui/properties-panel.ts`, `src/ui/proof-panel.ts`, `src/ui/layers-panel.ts`, `STATUS.md`.
+- **Last finished task:** U3 — Added `src/ui/icons.ts` wrapping Lucide icons (`16px`, `1.5px` stroke) and replaced hand-drawn toolbar SVGs, layer panel emojis (`🔒`/`🔓`/`👁`/`🚫`/`✎`), ASCII chevrons, and `×` close glyphs across `toolbar.ts`, `layers-panel.ts`, `status-bar.ts`, `proof-panel.ts`, `room-modal.ts`, `adhocPanel.ts`.
+- **Task in progress:** U4 — Copy pass (remove exclamation marks like `Copied!`, remove trailing periods on short strings, concise plain labels, unify `Online`/`Syncing`/`Offline`/`Ad Hoc`).
+- **Files touched in Ad Hoc / Unslop:** `src/tokens.ts`, `src/style.css`, `src/ui/icons.ts`, `src/ui/toolbar.ts`, `src/ui/layers-panel.ts`, `src/ui/status-bar.ts`, `src/ui/proof-panel.ts`, `src/ui/room-modal.ts`, `src/ui/adhocPanel.ts`, `STATUS.md`.
 - **Known bugs:** None observed.
-- **Next 3 tasks:** U3 (Icons), U4 (Copy), U5 (Type) → U8 (Motion & FPS verification).
+- **Next 3 tasks:** U4 (Copy), U5 (Type — self-hosted Inter + tabular-nums), U6 (Layout) → U8 (Motion & FPS verification).
 
 ## Task Table
 

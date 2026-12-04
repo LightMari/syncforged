@@ -161,8 +161,9 @@ body,
 }
 
 .sf-room-caret {
-  font-size: 10px;
-  opacity: 0.75;
+  display: inline-flex;
+  align-items: center;
+  color: var(--sf-text-muted);
 }
 
 .sf-zoom-btn {
@@ -720,10 +721,14 @@ body,
   border: none;
   background: transparent;
   color: var(--sf-text-muted);
-  font-size: 18px;
-  line-height: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 6px;
   cursor: pointer;
-  padding: 4px;
+  padding: 0;
 }
 
 .sf-proof-close:hover {
@@ -1654,19 +1659,29 @@ body,
   border: none;
   background: transparent;
   color: var(--sf-text-muted);
-  width: 14px;
+  width: 16px;
+  height: 16px;
   padding: 0;
-  font-size: 11px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
   cursor: pointer;
   flex-shrink: 0;
 }
 
 .sf-layer-glyph {
   width: 16px;
-  text-align: center;
-  font-size: 12px;
-  color: var(--sf-accent);
+  height: 16px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--sf-text-muted);
   flex-shrink: 0;
+}
+
+.sf-layer-glyph svg {
+  width: 14px;
+  height: 14px;
 }
 
 .sf-layer-name {
