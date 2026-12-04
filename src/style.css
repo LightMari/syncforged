@@ -303,6 +303,37 @@ body,
   margin: 0 2px;
 }
 
+.sf-undo-group {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.sf-icon-btn {
+  appearance: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 34px;
+  height: 34px;
+  border-radius: 9px;
+  border: 1.5px solid transparent;
+  background: transparent;
+  color: var(--sf-text);
+  cursor: pointer;
+  transition: background 0.12s ease, border-color 0.12s ease, opacity 0.12s ease;
+}
+
+.sf-icon-btn:hover:not(:disabled) {
+  background: var(--sf-surface-elevated);
+  border-color: var(--sf-border);
+}
+
+.sf-icon-btn:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+
 .sf-palette-group {
   display: flex;
   align-items: center;

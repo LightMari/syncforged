@@ -9,6 +9,7 @@ import { createUserNameController } from './ui/name-prompt.ts';
 import { createStatusBar } from './ui/status-bar.ts';
 import { createEmptyHint } from './ui/empty-hint.ts';
 import { createSyncProvider, type SyncController } from './sync/provider.ts';
+import { bindUndoShortcuts, undoController, type UndoController } from './doc/undo.ts';
 import { doc, objects, order, localOrigin } from './doc/schema.ts';
 
 async function bootstrap(): Promise<void> {
@@ -39,8 +40,9 @@ async function bootstrap(): Promise<void> {
     closeNoteEditor: () => noteEditor.close(),
   });
 
-  const toolbar = createToolbar(document.body, toolManager);
+  const toolbar = createToolbar(document.body, toolManager, undoController);
   createColorPalette(toolbar.element, toolManager);
+  bindUndoShortcuts(undoController);
   const statusBar = createStatusBar(document.body, canvasApp, scene, userController);
   statusBar.setManagedBySync(true);
   sync.onStatusChange((status) => {
@@ -61,6 +63,7 @@ async function bootstrap(): Promise<void> {
       order: typeof order;
       localOrigin: typeof localOrigin;
       sync: SyncController;
+      undo: UndoController;
       canvasApp: typeof canvasApp;
       scene: typeof scene;
       tools: typeof toolManager;
@@ -74,6 +77,7 @@ async function bootstrap(): Promise<void> {
     order,
     localOrigin,
     sync,
+    undo: undoController,
     canvasApp,
     scene,
     tools: toolManager,

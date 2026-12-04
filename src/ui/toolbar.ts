@@ -1,3 +1,4 @@
+import type { UndoController } from '../doc/undo.ts';
 import type { ToolManager } from '../tools/manager.ts';
 import type { ToolId } from '../tools/types.ts';
 
@@ -58,7 +59,11 @@ export interface ToolbarHandle {
   destroy(): void;
 }
 
-export function createToolbar(host: HTMLElement, toolManager: ToolManager): ToolbarHandle {
+export function createToolbar(
+  host: HTMLElement,
+  toolManager: ToolManager,
+  undo?: UndoController
+): ToolbarHandle {
   const dock = document.createElement('div');
   dock.className = 'sf-dock';
   dock.setAttribute('role', 'toolbar');
@@ -96,12 +101,52 @@ export function createToolbar(host: HTMLElement, toolManager: ToolManager): Tool
   syncActive(toolManager.getActiveTool());
   const unsub = toolManager.onToolChange(syncActive);
 
+  let unsubUndo: (() => void) | undefined;
+  if (undo) {
+    const divider = document.createElement('div');
+    divider.className = 'sf-dock-divider';
+
+    const undoGroup = document.createElement('div');
+    undoGroup.className = 'sf-undo-group';
+
+    const undoBtn = document.createElement('button');
+    undoBtn.type = 'button';
+    undoBtn.className = 'sf-icon-btn';
+    undoBtn.dataset.action = 'undo';
+    undoBtn.title = 'Undo my last edit (Ctrl/Cmd+Z)';
+    undoBtn.setAttribute('aria-label', 'Undo');
+    undoBtn.innerHTML =
+      '<svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 14L4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 5.5 5.5v0a5.5 5.5 0 0 1-5.5 5.5H11"/></svg>';
+    undoBtn.addEventListener('click', () => undo.undo());
+
+    const redoBtn = document.createElement('button');
+    redoBtn.type = 'button';
+    redoBtn.className = 'sf-icon-btn';
+    redoBtn.dataset.action = 'redo';
+    redoBtn.title = 'Redo my last edit (Ctrl/Cmd+Shift+Z)';
+    redoBtn.setAttribute('aria-label', 'Redo');
+    redoBtn.innerHTML =
+      '<svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 14l5-5-5-5"/><path d="M20 9H9.5A5.5 5.5 0 0 0 4 14.5v0A5.5 5.5 0 0 0 9.5 20H13"/></svg>';
+    redoBtn.addEventListener('click', () => undo.redo());
+
+    undoGroup.appendChild(undoBtn);
+    undoGroup.appendChild(redoBtn);
+    dock.appendChild(divider);
+    dock.appendChild(undoGroup);
+
+    unsubUndo = undo.onStackChange(() => {
+      undoBtn.disabled = !undo.canUndo();
+      redoBtn.disabled = !undo.canRedo();
+    });
+  }
+
   host.appendChild(dock);
 
   return {
     element: dock,
     destroy() {
       unsub();
+      unsubUndo?.();
       dock.remove();
     },
   };

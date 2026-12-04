@@ -6,6 +6,7 @@ import {
   resizeObject,
   updateObject,
 } from '../doc/api.ts';
+import { stopUndoCapture } from '../doc/undo.ts';
 import { resolveArrowEndpoints } from '../render/shapes/arrow.ts';
 import type { Bounds } from '../render/shapes/utils.ts';
 import type { ToolContext, ToolHandler } from './types.ts';
@@ -177,6 +178,7 @@ export function createSelectTool(ctx: ToolContext): ToolHandler {
         if (!snap) return;
 
         if (handle === 'arrow-start' || handle === 'arrow-end') {
+          stopUndoCapture();
           const ep = resolveArrowEndpoints(snap, resolveBoundsForSnap);
           drag = {
             kind: 'arrow-handle',
@@ -189,6 +191,7 @@ export function createSelectTool(ctx: ToolContext): ToolHandler {
           return;
         }
 
+        stopUndoCapture();
         drag = {
           kind: 'resize',
           id: selectedId,
@@ -226,6 +229,7 @@ export function createSelectTool(ctx: ToolContext): ToolHandler {
         return;
       }
 
+      stopUndoCapture();
       bringToFront(hitId);
       drag = {
         kind: 'move',
@@ -323,6 +327,7 @@ export function createSelectTool(ctx: ToolContext): ToolHandler {
       }
 
       drag = null;
+      stopUndoCapture();
       refreshOverlay();
     },
   };
