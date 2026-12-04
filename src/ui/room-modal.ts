@@ -19,9 +19,12 @@ export function parseRoomInput(raw: string): string {
 
   if (candidate.includes('://') || candidate.includes('?room=')) {
     try {
-      const parsed = candidate.includes('://')
-        ? new URL(candidate)
-        : new URL(candidate, window.location.origin);
+      const normalized = candidate.includes('://')
+        ? candidate
+        : candidate.startsWith('/') || candidate.startsWith('?')
+          ? `${window.location.origin}${candidate.startsWith('?') ? '/' : ''}${candidate}`
+          : `http://${candidate}`;
+      const parsed = new URL(normalized);
       const fromQuery = parsed.searchParams.get('room');
       if (fromQuery) candidate = fromQuery.trim();
     } catch {
@@ -266,7 +269,8 @@ export function createRoomModal(
       activeRoomsEl.innerHTML = '';
       const offlineMsg = document.createElement('span');
       offlineMsg.className = 'sf-room-empty';
-      offlineMsg.textContent = 'Server offline — you can still create or join a local room.';
+      offlineMsg.textContent =
+        'Sync server (:1234) is offline — run `npm run server` (or `npm run dev:all`) so collaborators can sync. Local rooms still work offline.';
       activeRoomsEl.appendChild(offlineMsg);
     }
   }

@@ -67,6 +67,7 @@ export function createAwarenessController(
 
   const cursorViews = new Map<number, RemoteCursorView>();
   const userListeners = new Set<(users: AwarenessUser[]) => void>();
+  let lastUsersSignature = '';
 
   function publishLocalState(): void {
     awareness.setLocalState({
@@ -196,8 +197,12 @@ export function createAwarenessController(
 
     repositionCursors();
 
-    for (const listener of userListeners) {
-      listener(users);
+    const sig = users.map((u) => `${u.clientId}:${u.name}:${u.color}:${u.isLocal ? 1 : 0}`).join('|');
+    if (sig !== lastUsersSignature) {
+      lastUsersSignature = sig;
+      for (const listener of userListeners) {
+        listener(users);
+      }
     }
   }
 
