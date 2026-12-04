@@ -1,11 +1,11 @@
 # STATUS (agents update this after every task)
 
 ## RESUME POINT
-- **Last finished task:** D1 — Completed `DEPLOY.md` Section 1 code prep (`package.json` `"start": "tsx server/index.ts"`, moved `tsx` to `dependencies`, `preview` with `--host`, `server/index.ts` `GET /health` -> `ok` + `PORT`/`0.0.0.0`, `.env.example`, `VITE_WS_URL` normalization in `src/sync/provider.ts`, skipped `:4173` probe on HTTPS, `.gitignore` `.env`, `README.md` Deploy section); verified `PORT=2234 npm run start`, `VITE_WS_URL` + `npm run preview` two-tab sync (`c51a06ee`), zero external CDN requests, and default `ws://localhost:1234` fallback.
-- **Task in progress:** None — ready for user Render + Vercel deployment steps (`DEPLOY.md` Sections 2–4).
-- **Files touched in Deploy Prep:** `package.json`, `server/index.ts`, `src/sync/provider.ts`, `src/ui/adhocPanel.ts`, `.env.example`, `.gitignore`, `README.md`, `DEPLOY.md`, `STATUS.md`.
-- **Known bugs:** None observed.
-- **Next 3 tasks:** User deploys `server/index.ts` on Render (`npm run start`) and Vite client on Vercel (`VITE_WS_URL=wss://...`), then runs Section 4 smoke test.
+- **Last finished task:** Q1 — Added verification tooling (`eslint.config.mjs` strict TS + complexity rules, `.prettierrc`, `.prettierignore`, `.editorconfig`, `knip.json`, `vitest.config.ts` v8 coverage, `playwright.config.ts`, `e2e/axe.spec.ts`, `package.json` `lint`/`format`/`typecheck`/`test:coverage`/`test:e2e`/`audit`/`verify` scripts, `tsconfig.json` `DOM.Iterable` + `typescript@^5.8.3`) and recorded exact baseline metrics below.
+- **Task in progress:** Ready for Q2 (Code Quality fixes).
+- **Files touched in Q1:** `package.json`, `package-lock.json`, `tsconfig.json`, `.gitignore`, `.editorconfig`, `.prettierrc`, `.prettierignore`, `eslint.config.mjs`, `knip.json`, `vitest.config.ts`, `playwright.config.ts`, `e2e/axe.spec.ts`, `STATUS.md`.
+- **Known bugs / baseline findings:** ESLint strict+complexity = 222 errors; Prettier = 26 files; Knip = 1 unused prod dep (`@y/websocket-server`), 32 unused exports, 9 unused types; JSCPD = 5.11% duplication (55 clones); Coverage = 7.11% lines overall; Axe = 4 rule categories failing across both views (`color-contrast`, `landmark-one-main`, `landmark-unique`, `region`).
+- **Next 3 tasks:** Q2 (Code Quality fixes + README table), Q3 (Accessibility fixes -> 0 axe violations), Q4 (Security hardening + SECURITY.md).
 
 ## Task Table
 
@@ -25,6 +25,7 @@
 | H1–H6 | Antigravity | done | PSP-style Ad Hoc Mode: `Transport` + `adhocProvider`, Mode A (`BroadcastChannel`), Mode B (`npm run host` LAN QR + WS), Panel UI, Mode C (WebRTC `iceServers: []` QR/paste), `tests/adhoc.test.ts` |
 | U1–U8 | Antigravity | done | Unslop UI/Pixi pass (`src/tokens.ts` Light graphite + Cobalt `#2563EB`, Lucide `16px` icons, self-hosted Inter, quiet copy, compact dock, `140ms` ease-out motion, no blurs/glows) |
 | D1 | Antigravity | done | Deploy prep (`DEPLOY.md` Section 1): `start` script + `tsx` in `dependencies`, `/health`, `.env.example`, `VITE_WS_URL` normalization, `npm run build && npm run preview` verified, `README.md` Deploy section |
+| Q1 | Antigravity | done | Hardening baseline tooling (`eslint`, `prettier`, `knip`, `jscpd`, `madge`, `@vitest/coverage-v8`, `@playwright/test`, `@axe-core/playwright`, `fast-check`) & baseline measurements recorded |
 
 ## Measured results (fill with real numbers only)
 - FPS @100 / 500 / 1000 objects (pre-Figma O8): `10.7` / `10.9` / `11.2` avg FPS while panning continuously in headless Chrome (empty 0-obj baseline: `11.1` FPS; culled visible `48/100`, `42/500`, `48/1000`).
@@ -37,3 +38,17 @@
   - Mode C (WebRTC DataChannel `iceServers: []`, Cloud offline): `SF1:` QR/paste Offer & Answer paired `P2P · Alice` & `P2P · Bob`, converged on `9ed24985`; Alice undo isolated to `7d27dafa`; disconnect cleared cleanly with `lastError: null`.
   - Network caveat: verified in headless Chrome on Linux (`127.0.0.1` + LAN IP `172.16.130.51`); physical mobile hotspot & guest Wi-Fi client isolation not yet tested on two physical devices.
 - Known bugs: None observed.
+
+## Q1 Baseline Measurements (recorded before Q2–Q6 hardening)
+- **ESLint (`eslint . --max-warnings 0`):** `222` errors, `0` warnings (`@typescript-eslint/no-non-null-assertion`: 87, `max-lines-per-function`: 49, `complexity`: 47, `max-depth`: 21, `max-lines`: 11, `max-params`: 6, `@typescript-eslint/no-unused-vars`: 1)
+- **Prettier (`npm run format:check`):** `26` files need formatting
+- **TypeScript (`tsc --noEmit`, `5.8.3`):** `0` errors
+- **Knip (`npx knip`):** `1` unused dependency (`@y/websocket-server`), `1` unused devDependency (`fast-check` reserved for Q5), `32` unused exports, `9` unused exported types, `1` duplicate export
+- **JSCPD (`npx jscpd src`):** `5.11%` duplication (`55` clones, `643` duplicated lines across `54` files)
+- **Madge (`npx madge --circular --extensions ts src`):** `0` circular dependencies (`55` files)
+- **Vitest Coverage (`npm run test:coverage`):** `4` test files, `16/16` passing; `6.93%` Stmts / `7.98%` Branch / `8.05%` Funcs / `7.11%` Lines across all `src/**/*.ts` + `server/**/*.ts`
+- **Vite Build (`npm run build`):** `dist/assets/index-*.js` = `558.03 kB` raw (`171.23 kB` gzip); CSS = `36.85 kB`
+- **npm audit (`npm audit --omit=dev`):** `0` vulnerabilities
+- **gitleaks:** not installed on host (`which gitleaks` empty)
+- **Playwright Axe (`npm run test:e2e`):** `2/2` views failed (`color-contrast` serious, `landmark-unique` moderate, `landmark-one-main` moderate, `region` moderate)
+- **FPS @500 objects (Q1 baseline, headless Chrome `1280×800`):** `10.4` avg FPS (`49/500` culled visible) vs `33.7` avg FPS empty `0`-object baseline
