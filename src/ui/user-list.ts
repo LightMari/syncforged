@@ -80,7 +80,7 @@ export function createUserList(
 
       const roomMeta = document.createElement('div');
       roomMeta.className = 'sf-users-room-meta';
-      roomMeta.textContent = `Room: ${options.roomId}`;
+      roomMeta.textContent = options.roomId ? `Room: ${options.roomId}` : 'Room: Empty';
       actions.appendChild(roomMeta);
 
       const copyBtn = document.createElement('button');
@@ -102,7 +102,9 @@ export function createUserList(
         options.onManageRoom();
       });
 
-      actions.appendChild(copyBtn);
+      if (options.roomId) {
+        actions.appendChild(copyBtn);
+      }
       actions.appendChild(roomBtn);
       popover.appendChild(actions);
     }

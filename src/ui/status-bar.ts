@@ -18,6 +18,7 @@ export interface StatusBarHandle {
   setManagedBySync(managed: boolean): void;
   onToggleOffline(listener: (wantOffline: boolean) => void): () => void;
   onRoomClick(listener: () => void): () => void;
+  onCreateRoomClick(listener: () => void): () => void;
   onAdhocClick(listener: () => void): () => void;
   getRoomId(): string;
   getRightGroupElement(): HTMLElement;
@@ -31,7 +32,7 @@ export function createStatusBar(
   userController: UserNameController
 ): StatusBarHandle {
   const params = new URLSearchParams(window.location.search);
-  const roomId = params.get('room')?.trim() || 'demo';
+  const roomId = params.get('room')?.trim() ?? '';
 
   const bar = document.createElement('header');
   bar.className = 'sf-topbar';
@@ -44,9 +45,13 @@ export function createStatusBar(
       SyncForge
     </span>
     <span class="sf-sep"></span>
-    <button type="button" class="sf-room-chip" data-role="room-btn" title="Create, join, or share this room">
+    <button type="button" class="sf-room-chip" data-role="room-btn" title="Join, browse, or share rooms">
       Room: <strong data-role="room-name"></strong>
       <span class="sf-room-caret">${ICONS.chevronDown(14)}</span>
+    </button>
+    <button type="button" class="sf-create-room-btn${roomId ? '' : ' is-prominent'}" data-role="create-room-btn" title="Create a new shared room">
+      ${ICONS.plus()}
+      <span>Create room</span>
     </button>
     <span class="sf-sep"></span>
     <span class="sf-count-chip" data-role="count">0 items</span>
@@ -59,7 +64,7 @@ export function createStatusBar(
   rightGroup.className = 'sf-pill sf-topbar-right';
   rightGroup.innerHTML = `
     <button type="button" class="sf-user-chip" data-role="user" title="Change display name">
-      <span class="sf-user-dot"></span>
+      <span class="sf-user-icon">${ICONS.user()}</span>
       <span data-role="username"></span>
     </button>
     <span class="sf-status-chip is-local" data-role="status">
@@ -79,6 +84,7 @@ export function createStatusBar(
   host.appendChild(bar);
 
   const roomBtn = leftGroup.querySelector<HTMLButtonElement>('[data-role="room-btn"]')!;
+  const createRoomBtn = leftGroup.querySelector<HTMLButtonElement>('[data-role="create-room-btn"]')!;
   const roomNameEl = leftGroup.querySelector<HTMLElement>('[data-role="room-name"]')!;
   const countEl = leftGroup.querySelector<HTMLElement>('[data-role="count"]')!;
   const gridBtn = leftGroup.querySelector<HTMLButtonElement>('[data-role="grid-toggle"]')!;
@@ -96,9 +102,13 @@ export function createStatusBar(
   let adhocInfo: AdhocChipInfo = { active: false, peerCount: 0 };
   const offlineListeners = new Set<(wantOffline: boolean) => void>();
   const roomClickListeners = new Set<() => void>();
+  const createRoomClickListeners = new Set<() => void>();
   const adhocClickListeners = new Set<() => void>();
 
-  roomNameEl.textContent = roomId;
+  roomNameEl.textContent = roomId || 'Empty';
+  if (!roomId) {
+    offlineBtn.style.display = 'none';
+  }
 
   function updateCount(): void {
     const n = scene.getObjectCount();
@@ -170,6 +180,12 @@ export function createStatusBar(
     }
   });
 
+  createRoomBtn.addEventListener('click', () => {
+    for (const listener of createRoomClickListeners) {
+      listener();
+    }
+  });
+
   gridBtn.classList.toggle('is-active', canvasApp.isGridVisible());
   gridBtn.addEventListener('click', () => {
     const on = canvasApp.toggleGrid();
@@ -223,6 +239,10 @@ export function createStatusBar(
     onRoomClick(listener) {
       roomClickListeners.add(listener);
       return () => roomClickListeners.delete(listener);
+    },
+    onCreateRoomClick(listener) {
+      createRoomClickListeners.add(listener);
+      return () => createRoomClickListeners.delete(listener);
     },
     onAdhocClick(listener) {
       adhocClickListeners.add(listener);

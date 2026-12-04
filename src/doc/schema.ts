@@ -9,7 +9,8 @@ export type ShapeType =
   | 'frame'
   | 'text'
   | 'group'
-  | 'line';
+  | 'line'
+  | 'image';
 
 export type TextAlign = 'left' | 'center' | 'right';
 
@@ -44,6 +45,7 @@ export interface CanvasObjectSnapshot {
   hasExplicitFill: boolean;
   hasExplicitStroke: boolean;
   text?: string;
+  src?: string;
   fromId?: string;
   toId?: string;
   x2?: number;
@@ -124,11 +126,13 @@ export function defaultLayerName(type: ShapeType): string {
       return 'Text';
     case 'group':
       return 'Group';
+    case 'image':
+      return 'Image';
   }
 }
 
 function defaultStrokeWidth(type: ShapeType): number {
-  if (type === 'note' || type === 'text' || type === 'group') return 0;
+  if (type === 'note' || type === 'text' || type === 'group' || type === 'image') return 0;
   if (type === 'frame') return 1.5;
   if (type === 'stroke') return 3.5;
   if (type === 'arrow' || type === 'line') return 3;
@@ -153,6 +157,7 @@ function parseShapeType(raw: string): ShapeType {
     case 'text':
     case 'group':
     case 'line':
+    case 'image':
       return raw;
     default:
       return 'rect';
@@ -168,14 +173,14 @@ export function readObjectSnapshot(map: YObjectMap): CanvasObjectSnapshot {
   const defaultFill =
     type === 'frame'
       ? '#1A1F2B'
-      : type === 'group' || type === 'arrow' || type === 'line' || type === 'stroke'
+      : type === 'group' || type === 'arrow' || type === 'line' || type === 'stroke' || type === 'image'
         ? 'none'
         : color;
 
   const defaultStroke =
     type === 'frame'
       ? '#4E5A75'
-      : type === 'note' || type === 'text' || type === 'group'
+      : type === 'note' || type === 'text' || type === 'group' || type === 'image'
         ? 'none'
         : color;
 
@@ -217,6 +222,7 @@ export function readObjectSnapshot(map: YObjectMap): CanvasObjectSnapshot {
     hasExplicitFill,
     hasExplicitStroke,
     text: yText ? yText.toString() : undefined,
+    src: readOptionalString(map, 'src'),
     fromId: readOptionalString(map, 'fromId'),
     toId: readOptionalString(map, 'toId'),
     x2: readOptionalNumber(map, 'x2'),

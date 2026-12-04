@@ -45,6 +45,8 @@ function typeIconSvg(type: ShapeType): string {
       return ICONS.text();
     case 'stroke':
       return ICONS.pen();
+    case 'image':
+      return ICONS.image();
   }
 }
 

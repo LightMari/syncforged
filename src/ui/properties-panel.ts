@@ -111,7 +111,7 @@ export function createPropertiesPanel(
         </div>
       </div>
 
-      <div class="sf-prop-section">
+      <div class="sf-prop-section" data-section="fill">
         <div class="sf-prop-label-row">
           <span class="sf-prop-label">Fill</span>
           <button type="button" class="sf-mini-btn" data-action="clear-fill">None</button>
@@ -196,6 +196,7 @@ export function createPropertiesPanel(
   const badgeEl = panel.querySelector<HTMLElement>('[data-role="sel-badge"]')!;
   const emptyEl = panel.querySelector<HTMLElement>('[data-role="empty"]')!;
   const bodyEl = panel.querySelector<HTMLElement>('[data-role="body"]')!;
+  const fillSection = panel.querySelector<HTMLElement>('[data-section="fill"]')!;
   const textSection = panel.querySelector<HTMLElement>('[data-section="text"]')!;
   const frameSection = panel.querySelector<HTMLElement>('[data-section="frame"]')!;
   const groupSection = panel.querySelector<HTMLElement>('[data-section="group"]')!;
@@ -301,6 +302,9 @@ export function createPropertiesPanel(
     }
 
     setInputVal(strokeWIn, commonValue(snaps, (s) => s.strokeWidth), true);
+
+    const onlyImages = snaps.every((s) => s.type === 'image');
+    fillSection.style.display = onlyImages ? 'none' : 'block';
 
     const hasText = snaps.some((s) => s.type === 'note' || s.type === 'text');
     textSection.style.display = hasText ? 'block' : 'none';

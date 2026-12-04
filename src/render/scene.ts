@@ -18,6 +18,7 @@ import { createFrameView, type FrameShapeView } from './shapes/frame.ts';
 import { createTextView } from './shapes/text.ts';
 import { createGroupView } from './shapes/group.ts';
 import { createLineView } from './shapes/line.ts';
+import { createImageView } from './shapes/image.ts';
 import type { Bounds, ShapeView } from './shapes/utils.ts';
 import { applyViewportCulling, type CullingStats } from './culling.ts';
 
@@ -64,6 +65,8 @@ function createViewForType(type: ShapeType): ShapeView {
       return createTextView();
     case 'group':
       return createGroupView();
+    case 'image':
+      return createImageView();
   }
 }
 

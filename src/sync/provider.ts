@@ -1,14 +1,14 @@
 import { IndexeddbPersistence } from 'y-indexeddb';
 import { WebsocketProvider } from 'y-websocket';
-import type { Awareness } from 'y-protocols/awareness';
+import { Awareness } from 'y-protocols/awareness';
 import { doc, localOrigin } from '../doc/schema.ts';
 import type { ConnectionStatus } from '../ui/status-bar.ts';
 
 export interface SyncController {
   room: string;
   wsUrl: string;
-  idb: IndexeddbPersistence;
-  wsProvider: WebsocketProvider;
+  idb: IndexeddbPersistence | null;
+  wsProvider: WebsocketProvider | null;
   awareness: Awareness;
   whenLocalReady: Promise<void>;
   getStatus(): ConnectionStatus;
@@ -35,10 +35,57 @@ export function resolveWsUrl(): string {
 
 export function createSyncProvider(room: string): SyncController {
   const wsUrl = resolveWsUrl();
-  const idb = new IndexeddbPersistence(room, doc);
+  const cleanRoom = room.trim();
+
+  if (!cleanRoom) {
+    const awareness = new Awareness(doc);
+    let manualOffline = false;
+    const listeners = new Set<(status: ConnectionStatus, pendingEdits: number) => void>();
+
+    function getStatus(): ConnectionStatus {
+      return manualOffline ? 'offline' : 'local';
+    }
+
+    function emitLocalStatus(): void {
+      const status = getStatus();
+      for (const listener of listeners) {
+        listener(status, 0);
+      }
+    }
+
+    return {
+      room: '',
+      wsUrl,
+      idb: null,
+      wsProvider: null,
+      awareness,
+      whenLocalReady: Promise.resolve(),
+      getStatus,
+      isManuallyOffline: () => manualOffline,
+      getPendingOfflineEdits: () => 0,
+      goOffline() {
+        manualOffline = true;
+        emitLocalStatus();
+      },
+      goOnline() {
+        manualOffline = false;
+        emitLocalStatus();
+      },
+      onStatusChange(listener) {
+        listeners.add(listener);
+        listener(getStatus(), 0);
+        return () => listeners.delete(listener);
+      },
+      destroy() {
+        awareness.destroy();
+      },
+    };
+  }
+
+  const idb = new IndexeddbPersistence(cleanRoom, doc);
 
   // disableBc keeps tabs isolated when testing manual "Go offline" in the same browser
-  const wsProvider = new WebsocketProvider(wsUrl, room, doc, {
+  const wsProvider = new WebsocketProvider(wsUrl, cleanRoom, doc, {
     connect: true,
     disableBc: true,
   });
@@ -106,7 +153,7 @@ export function createSyncProvider(room: string): SyncController {
   emitStatus();
 
   return {
-    room,
+    room: cleanRoom,
     wsUrl,
     idb,
     wsProvider,

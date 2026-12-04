@@ -42,6 +42,7 @@ export interface CreateObjectInput {
   textAlign?: TextAlign;
   clipContent?: boolean;
   text?: string;
+  src?: string;
   fromId?: string;
   toId?: string;
   x2?: number;
@@ -189,6 +190,7 @@ function writeObjectToMap(id: string, input: CreateObjectInput): YObjectMap {
   if (input.fontWeight !== undefined) map.set('fontWeight', input.fontWeight);
   if (input.textAlign !== undefined) map.set('textAlign', input.textAlign);
   if (input.clipContent !== undefined) map.set('clipContent', input.clipContent);
+  if (input.src !== undefined) map.set('src', input.src);
 
   if (input.type === 'note' || input.type === 'text') {
     map.set('text', new Y.Text(input.text ?? ''));
@@ -582,6 +584,7 @@ export function duplicateObjects(
         textAlign: snap.textAlign,
         clipContent: snap.clipContent,
         text: snap.text,
+        src: snap.src,
         x2: snap.x2 !== undefined ? snap.x2 + offset : undefined,
         y2: snap.y2 !== undefined ? snap.y2 + offset : undefined,
         points: snap.points,
@@ -638,6 +641,7 @@ export function pasteObjects(
         textAlign: snap.textAlign,
         clipContent: snap.clipContent,
         text: snap.text,
+        src: snap.src,
         x2: snap.x2 !== undefined ? snap.x2 + offset : undefined,
         y2: snap.y2 !== undefined ? snap.y2 + offset : undefined,
         points: snap.points,

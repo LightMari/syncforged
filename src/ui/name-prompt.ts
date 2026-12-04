@@ -12,7 +12,14 @@ export interface UserNameController {
   destroy(): void;
 }
 
-export function createUserNameController(host: HTMLElement): UserNameController {
+export interface UserNameOptions {
+  autoPrompt?: boolean;
+}
+
+export function createUserNameController(
+  host: HTMLElement,
+  options: UserNameOptions = {}
+): UserNameController {
   const stored = localStorage.getItem(STORAGE_KEY)?.trim() ?? '';
   let currentName = stored || defaultGuestName();
   const listeners = new Set<(name: string) => void>();
@@ -77,8 +84,8 @@ export function createUserNameController(host: HTMLElement): UserNameController 
     }
   });
 
-  // Show prompt on first visit when no name is saved yet
-  if (!stored) {
+  // Show prompt on first visit when no name is saved yet (unless deferred by startup room popup)
+  if (!stored && options.autoPrompt !== false) {
     prompt(true);
   }
 

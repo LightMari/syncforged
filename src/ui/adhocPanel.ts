@@ -223,15 +223,16 @@ export function createAdhocPanel(
       return;
     }
 
+    const hostRoom = roomId || 'local-room';
     const baseHttp = info.urls?.[0] || foundOrigin;
-    const shareUrl = `${baseHttp}/?room=${encodeURIComponent(roomId)}`;
+    const shareUrl = `${baseHttp}/?room=${encodeURIComponent(hostRoom)}`;
     const wsBase = info.wsUrls?.[0] || baseHttp.replace(/^http/, 'ws');
 
-    if (autoJoinIfSameOrigin && foundOrigin === window.location.origin && !lanTransport) {
+    if (roomId && autoJoinIfSameOrigin && foundOrigin === window.location.origin && !lanTransport) {
       // Opened directly from `npm run host` — isolate Cloud WS default and connect to LAN host WS
       sync.goOffline();
       const sameOriginWs = `${window.location.protocol === 'https:' ? 'wss:' : 'ws:'}//${window.location.host}`;
-      connectLanTransport(sameOriginWs, roomId, `LAN Host (${window.location.host})`);
+      connectLanTransport(sameOriginWs, hostRoom, `LAN Host (${window.location.host})`);
     }
 
     hostInfoBox.innerHTML = `
@@ -305,7 +306,7 @@ export function createAdhocPanel(
     }
     if (!bcSession) {
       manualBcDisabled = false;
-      bcSession = startBroadcastAdhoc(adhoc, roomId, getUserName());
+      bcSession = startBroadcastAdhoc(adhoc, roomId || 'local-empty', getUserName());
       renderAdhocState(adhoc.getState());
     }
   }
@@ -438,6 +439,7 @@ export function createAdhocPanel(
       return;
     }
     if (
+      roomId &&
       cloudStatus === 'offline' &&
       !manualBcDisabled &&
       !bcSession &&

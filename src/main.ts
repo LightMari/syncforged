@@ -14,10 +14,15 @@ import { createEmptyHint } from './ui/empty-hint.ts';
 import { createProofPanel, type ProofPanelHandle } from './ui/proof-panel.ts';
 import { createAwarenessController, type AwarenessController } from './sync/awareness.ts';
 import { createUserList } from './ui/user-list.ts';
-import { createRoomModal, type RoomModalHandle } from './ui/room-modal.ts';
+import {
+  applyPendingRoomDraft,
+  createRoomModal,
+  type RoomModalHandle,
+} from './ui/room-modal.ts';
 import { createPropertiesPanel } from './ui/properties-panel.ts';
 import { createLayersPanel } from './ui/layers-panel.ts';
 import { createAdhocPanel, type AdhocPanelHandle } from './ui/adhocPanel.ts';
+import { setupImageDrop } from './ui/drop-image.ts';
 import { createSyncProvider, type SyncController } from './sync/provider.ts';
 import { createAdhocProvider, type AdhocProvider } from './sync/adhocProvider.ts';
 import { startBroadcastAdhoc } from './sync/transport/broadcast.ts';
@@ -30,7 +35,8 @@ async function bootstrap(): Promise<void> {
   if (!host) throw new Error('#app mount element missing');
 
   const params = new URLSearchParams(window.location.search);
-  const roomId = params.get('room')?.trim() || 'demo';
+  const roomId = params.get('room')?.trim() ?? '';
+  const hasExplicitRoom = roomId.length > 0;
 
   const sync = createSyncProvider(roomId);
   const adhoc = createAdhocProvider(doc, sync.awareness);
@@ -38,12 +44,17 @@ async function bootstrap(): Promise<void> {
 
   // Render from IndexedDB as soon as local persistence hydrates (never wait for network)
   await sync.whenLocalReady;
+  if (hasExplicitRoom) {
+    applyPendingRoomDraft(roomId, localOrigin);
+  }
 
   const scene = createSceneController(canvasApp);
   scene.syncNow();
 
   const noteEditor = createNoteTextEditor(document.body, canvasApp, scene);
-  const userController = createUserNameController(document.body);
+  const userController = createUserNameController(document.body, {
+    autoPrompt: hasExplicitRoom,
+  });
 
   const toolManager = createToolManager({
     canvasApp,
@@ -96,6 +107,13 @@ async function bootstrap(): Promise<void> {
 
   const roomModal = createRoomModal(document.body, roomId, sync.wsUrl);
   statusBar.onRoomClick(() => roomModal.open());
+  statusBar.onCreateRoomClick(() => {
+    if (!hasExplicitRoom) {
+      roomModal.createRoom();
+    } else {
+      roomModal.open('create');
+    }
+  });
 
   const adhocPanel = createAdhocPanel(
     document.body,
@@ -114,7 +132,22 @@ async function bootstrap(): Promise<void> {
     onManageRoom: () => roomModal.open(),
   });
 
-  createEmptyHint(document.body, scene);
+  createEmptyHint(document.body, scene, {
+    hasRoom: hasExplicitRoom,
+    onCreateRoom: () => roomModal.createRoom(),
+    onOpenRooms: () => roomModal.open('join'),
+  });
+  setupImageDrop({
+    overlayParent: document.body,
+    canvasApp,
+    scene,
+    toolManager,
+    getUserName: () => userController.getName(),
+  });
+
+  if (!hasExplicitRoom) {
+    roomModal.open('create');
+  }
 
   (window as unknown as {
     __syncforge?: {

@@ -41,7 +41,12 @@ export function createColorPalette(
       for (const id of selectedIds) {
         const snap = getObjectSnapshot(id);
         if (!snap) continue;
-        if (snap.type === 'arrow' || snap.type === 'line' || snap.type === 'stroke') {
+        if (
+          snap.type === 'arrow' ||
+          snap.type === 'line' ||
+          snap.type === 'stroke' ||
+          snap.type === 'image'
+        ) {
           updateObject(id, { color: swatch.hex, stroke: swatch.hex });
         } else {
           updateObject(id, { color: swatch.hex, fill: swatch.hex });
