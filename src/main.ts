@@ -71,7 +71,12 @@ async function bootstrap(): Promise<void> {
     () => userController.getName()
   );
 
-  const awareness = createAwarenessController(sync.awareness, canvasApp, userController.getName());
+  const awareness = createAwarenessController(
+    sync.awareness,
+    canvasApp,
+    userController.getName(),
+    scene
+  );
   userController.onChange((name) => awareness.setLocalName(name));
   toolManager.onSelectionChange((ids) => awareness.setLocalSelection(ids));
 

@@ -13,6 +13,12 @@ import { objects, readObjectSnapshot, type CanvasObjectSnapshot } from '../doc/s
 import { stopUndoCapture } from '../doc/undo.ts';
 import { resolveArrowEndpoints } from '../render/shapes/arrow.ts';
 import type { Bounds } from '../render/shapes/utils.ts';
+import {
+  collectViewportSnapTargets,
+  computeMoveSnap,
+  type SnapGuide,
+  type SnapTarget,
+} from './snapping.ts';
 import type { ToolContext, ToolHandler } from './types.ts';
 
 type ResizeHandleKind = 'nw' | 'n' | 'ne' | 'e' | 'se' | 's' | 'sw' | 'w';
@@ -22,10 +28,12 @@ type DragState =
   | {
       kind: 'move';
       ids: string[];
-      lastWorldX: number;
-      lastWorldY: number;
-      accumDx: number;
-      accumDy: number;
+      startWorldX: number;
+      startWorldY: number;
+      appliedDx: number;
+      appliedDy: number;
+      origBox: Bounds;
+      snapTargets: SnapTarget[];
       lastSentAt: number;
     }
   | {
@@ -99,6 +107,7 @@ export function createSelectTool(ctx: ToolContext): ToolHandler {
   ctx.canvasApp.overlayLayer.addChild(overlay);
 
   let drag: DragState | null = null;
+  let activeGuides: SnapGuide[] = [];
   let lastClickId: string | null = null;
   let lastClickTime = 0;
 
@@ -296,6 +305,7 @@ export function createSelectTool(ctx: ToolContext): ToolHandler {
             .stroke({ color: 0x3b82f6, width: 1.75 });
         }
       }
+      drawSnapGuides();
       return;
     }
 
@@ -324,6 +334,21 @@ export function createSelectTool(ctx: ToolContext): ToolHandler {
         .rect(h.sx - HANDLE_HALF, h.sy - HANDLE_HALF, HANDLE_HALF * 2, HANDLE_HALF * 2)
         .fill({ color: 0xffffff })
         .stroke({ color: 0x3b82f6, width: 1.75 });
+    }
+    drawSnapGuides();
+  }
+
+  function drawSnapGuides(): void {
+    for (const g of activeGuides) {
+      if (g.axis === 'x') {
+        const p1 = ctx.canvasApp.worldToScreen(g.pos, g.start);
+        const p2 = ctx.canvasApp.worldToScreen(g.pos, g.end);
+        overlay.moveTo(p1.x, p1.y).lineTo(p2.x, p2.y).stroke({ color: 0xf43f5e, width: 1.5, alpha: 0.95 });
+      } else {
+        const p1 = ctx.canvasApp.worldToScreen(g.start, g.pos);
+        const p2 = ctx.canvasApp.worldToScreen(g.end, g.pos);
+        overlay.moveTo(p1.x, p1.y).lineTo(p2.x, p2.y).stroke({ color: 0xf43f5e, width: 1.5, alpha: 0.95 });
+      }
     }
   }
 
@@ -432,6 +457,7 @@ export function createSelectTool(ctx: ToolContext): ToolHandler {
     },
     onDeactivate() {
       drag = null;
+      activeGuides = [];
       overlay.clear();
     },
     refreshOverlay,
@@ -571,13 +597,18 @@ export function createSelectTool(ctx: ToolContext): ToolHandler {
       if (activeIds.length === 0) return;
 
       stopUndoCapture();
+      const origBox = computeMultiBounds(activeIds) ?? { x: worldX, y: worldY, w: 0, h: 0 };
+      const exclude = new Set<string>(activeIds);
+      for (const d of getDescendants(activeIds)) exclude.add(d);
       drag = {
         kind: 'move',
         ids: activeIds,
-        lastWorldX: worldX,
-        lastWorldY: worldY,
-        accumDx: 0,
-        accumDy: 0,
+        startWorldX: worldX,
+        startWorldY: worldY,
+        appliedDx: 0,
+        appliedDy: 0,
+        origBox,
+        snapTargets: collectViewportSnapTargets(ctx.canvasApp, exclude),
         lastSentAt: 0,
       };
       refreshOverlay();
@@ -607,20 +638,33 @@ export function createSelectTool(ctx: ToolContext): ToolHandler {
       }
 
       if (drag.kind === 'move') {
-        const stepDx = worldX - drag.lastWorldX;
-        const stepDy = worldY - drag.lastWorldY;
-        drag.lastWorldX = worldX;
-        drag.lastWorldY = worldY;
-        drag.accumDx += stepDx;
-        drag.accumDy += stepDy;
+        const rawDx = worldX - drag.startWorldX;
+        const rawDy = worldY - drag.startWorldY;
+        const candidateBox: Bounds = {
+          x: drag.origBox.x + rawDx,
+          y: drag.origBox.y + rawDy,
+          w: drag.origBox.w,
+          h: drag.origBox.h,
+        };
+        const threshold = 6 / ctx.canvasApp.getCamera().zoom;
+        const snapped = e.ctrlKey || e.metaKey
+          ? { dx: 0, dy: 0, guides: [] }
+          : computeMoveSnap(candidateBox, drag.snapTargets, threshold);
+        activeGuides = snapped.guides;
+
+        const targetDx = rawDx + snapped.dx;
+        const targetDy = rawDy + snapped.dy;
 
         if (now - drag.lastSentAt >= THROTTLE_MS) {
           drag.lastSentAt = now;
-          const dx = drag.accumDx;
-          const dy = drag.accumDy;
-          drag.accumDx = 0;
-          drag.accumDy = 0;
-          moveObjects(drag.ids, dx, dy);
+          const stepDx = targetDx - drag.appliedDx;
+          const stepDy = targetDy - drag.appliedDy;
+          if (Math.abs(stepDx) > 0.05 || Math.abs(stepDy) > 0.05) {
+            drag.appliedDx = targetDx;
+            drag.appliedDy = targetDy;
+            moveObjects(drag.ids, stepDx, stepDy);
+          }
+          refreshOverlay();
         }
         return;
       }
@@ -721,10 +765,22 @@ export function createSelectTool(ctx: ToolContext): ToolHandler {
           }
         }
       } else if (drag.kind === 'move') {
-        const dx = drag.accumDx + (worldX - drag.lastWorldX);
-        const dy = drag.accumDy + (worldY - drag.lastWorldY);
-        if (Math.abs(dx) > 0.2 || Math.abs(dy) > 0.2) {
-          moveObjects(drag.ids, dx, dy);
+        const rawDx = worldX - drag.startWorldX;
+        const rawDy = worldY - drag.startWorldY;
+        const candidateBox: Bounds = {
+          x: drag.origBox.x + rawDx,
+          y: drag.origBox.y + rawDy,
+          w: drag.origBox.w,
+          h: drag.origBox.h,
+        };
+        const threshold = 6 / ctx.canvasApp.getCamera().zoom;
+        const snapped = e.ctrlKey || e.metaKey
+          ? { dx: 0, dy: 0, guides: [] }
+          : computeMoveSnap(candidateBox, drag.snapTargets, threshold);
+        const stepDx = rawDx + snapped.dx - drag.appliedDx;
+        const stepDy = rawDy + snapped.dy - drag.appliedDy;
+        if (Math.abs(stepDx) > 0.1 || Math.abs(stepDy) > 0.1) {
+          moveObjects(drag.ids, stepDx, stepDy);
         }
         autoReparentMovedObjects(drag.ids);
       } else if (drag.kind === 'resize-single') {
@@ -764,6 +820,7 @@ export function createSelectTool(ctx: ToolContext): ToolHandler {
       }
 
       drag = null;
+      activeGuides = [];
       stopUndoCapture();
       refreshOverlay();
     },

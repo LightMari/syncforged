@@ -2,6 +2,7 @@ import { Container, Graphics, Text, TextStyle } from 'pixi.js';
 import type { Awareness } from 'y-protocols/awareness';
 import { doc } from '../doc/schema.ts';
 import type { CanvasApp } from '../render/app.ts';
+import type { SceneController } from '../render/scene.ts';
 import { getContrastInk, parseHexColor } from '../render/shapes/utils.ts';
 
 export interface AwarenessUser {
@@ -53,7 +54,8 @@ function pickUserColor(clientId: number): string {
 export function createAwarenessController(
   awareness: Awareness,
   canvasApp: CanvasApp,
-  initialName: string
+  initialName: string,
+  scene?: SceneController
 ): AwarenessController {
   const localColor = pickUserColor(doc.clientID);
   let localName = initialName;
@@ -62,7 +64,13 @@ export function createAwarenessController(
   let lastCursorSentAt = 0;
   let pendingCursorTimer: number | null = null;
 
+  const selectionOverlay = new Container();
+  const selectionGfx = new Graphics();
+  selectionOverlay.addChild(selectionGfx);
+  const selectionTagPool: Array<{ bg: Graphics; text: Text }> = [];
+
   const cursorLayer = new Container();
+  canvasApp.overlayLayer.addChild(selectionOverlay);
   canvasApp.overlayLayer.addChild(cursorLayer);
 
   const cursorViews = new Map<number, RemoteCursorView>();
@@ -110,11 +118,74 @@ export function createAwarenessController(
     return result.sort((a, b) => Number(b.isLocal) - Number(a.isLocal) || a.clientId - b.clientId);
   }
 
+  function drawRemoteSelections(): void {
+    selectionGfx.clear();
+    for (const tag of selectionTagPool) {
+      tag.bg.visible = false;
+      tag.text.visible = false;
+    }
+    if (!scene) return;
+
+    let tagIdx = 0;
+    const users = getUsers();
+    for (const user of users) {
+      if (user.isLocal || user.selection.length === 0) continue;
+      const colorNum = parseHexColor(user.color, 0x5ce0b8);
+      const inkNum = getContrastInk(user.color);
+
+      for (const objId of user.selection) {
+        const b = scene.getObjectBounds(objId);
+        if (!b) continue;
+        const tl = canvasApp.worldToScreen(b.x, b.y);
+        const br = canvasApp.worldToScreen(b.x + b.w, b.y + b.h);
+        const w = Math.max(8, br.x - tl.x);
+        const h = Math.max(8, br.y - tl.y);
+
+        selectionGfx.rect(tl.x - 2, tl.y - 2, w + 4, h + 4).stroke({
+          color: colorNum,
+          width: 2,
+          alpha: 0.9,
+        });
+
+        let tag = selectionTagPool[tagIdx];
+        if (!tag) {
+          const bg = new Graphics();
+          const text = new Text({
+            text: '',
+            style: new TextStyle({
+              fontFamily: 'Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif',
+              fontSize: 10.5,
+              fontWeight: '700',
+              fill: 0x111318,
+            }),
+          });
+          selectionOverlay.addChild(bg);
+          selectionOverlay.addChild(text);
+          tag = { bg, text };
+          selectionTagPool.push(tag);
+        }
+        tagIdx++;
+
+        tag.text.text = user.name;
+        tag.text.style.fill = inkNum;
+        tag.text.position.set(tl.x + 2, tl.y - 19);
+        tag.text.visible = true;
+
+        tag.bg.clear();
+        tag.bg
+          .roundRect(tl.x - 2, tl.y - 21, Math.max(24, tag.text.width + 10), 17, 4)
+          .fill({ color: colorNum, alpha: 0.95 });
+        tag.bg.visible = true;
+      }
+    }
+  }
+
   function repositionCursors(): void {
     for (const view of cursorViews.values()) {
       const screen = canvasApp.worldToScreen(view.worldX, view.worldY);
       view.container.position.set(screen.x, screen.y);
     }
+    drawRemoteSelections();
   }
 
   function syncRemoteCursors(): void {
@@ -243,6 +314,7 @@ export function createAwarenessController(
 
   awareness.on('change', syncRemoteCursors);
   const unsubCam = canvasApp.onCameraChange(repositionCursors);
+  const unsubScene = scene?.onAfterSync(drawRemoteSelections);
 
   canvasApp.app.canvas.addEventListener('pointermove', onPointerMove);
   canvasApp.app.canvas.addEventListener('pointerleave', onPointerLeave);
@@ -272,6 +344,7 @@ export function createAwarenessController(
       }
       awareness.off('change', syncRemoteCursors);
       unsubCam();
+      unsubScene?.();
       canvasApp.app.canvas.removeEventListener('pointermove', onPointerMove);
       canvasApp.app.canvas.removeEventListener('pointerleave', onPointerLeave);
       for (const view of cursorViews.values()) {
@@ -279,6 +352,8 @@ export function createAwarenessController(
         view.container.destroy({ children: true });
       }
       cursorViews.clear();
+      canvasApp.overlayLayer.removeChild(selectionOverlay);
+      selectionOverlay.destroy({ children: true });
       canvasApp.overlayLayer.removeChild(cursorLayer);
       cursorLayer.destroy({ children: true });
     },

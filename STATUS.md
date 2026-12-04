@@ -1,11 +1,11 @@
 # STATUS (agents update this after every task)
 
 ## RESUME POINT
-- **Last finished task:** F6 — Wired Figma shortcuts (`Ctrl/Cmd+D` duplicate, `Ctrl/Cmd+C/V` JSON clipboard copy/paste, `Ctrl/Cmd+A` select all, `Ctrl/Cmd+]/[`, `Ctrl/Cmd+Shift+]/[`, `Ctrl/Cmd+G`, `Ctrl/Cmd+Shift+G`, `Ctrl/Cmd+'` grid toggle, `Shift+1` zoom to fit, `Shift+0` zoom 100%, `+/-` zoom) in `src/tools/manager.ts`, `src/render/app.ts`, and `src/doc/api.ts`.
-- **Task in progress:** F7 — Smart snapping guides while dragging/resizing + remote users' selection outlines via awareness.
-- **Files touched in Figma features:** `src/doc/schema.ts`, `src/doc/api.ts`, `ARCHITECTURE.md`, `src/render/app.ts`, `src/render/scene.ts`, `src/render/shapes/*`, `src/tools/*`, `src/ui/toolbar.ts`, `src/ui/palette.ts`, `src/ui/text-editor.ts`, `src/ui/properties-panel.ts`, `src/ui/layers-panel.ts`, `src/style.css`, `src/main.ts`, `STATUS.md`.
+- **Last finished task:** F7 — Added viewport-scoped smart snapping guides (`src/tools/snapping.ts` integrated into `src/tools/select.ts`) and remote users' selection outlines + name tags via awareness (`src/sync/awareness.ts`).
+- **Task in progress:** F8 — P1 extras (Align/Distribute buttons in Properties panel for multi-select, Export PNG 1x/2x, Grid toggle control) + final two-window verification + 500-object FPS measurement + `FIGMA_FEATURES.md` checklist.
+- **Files touched in Figma features:** `src/doc/schema.ts`, `src/doc/api.ts`, `ARCHITECTURE.md`, `src/render/app.ts`, `src/render/scene.ts`, `src/render/shapes/*`, `src/tools/*`, `src/sync/awareness.ts`, `src/ui/toolbar.ts`, `src/ui/palette.ts`, `src/ui/text-editor.ts`, `src/ui/properties-panel.ts`, `src/ui/layers-panel.ts`, `src/style.css`, `src/main.ts`, `STATUS.md`.
 - **Known bugs:** None observed.
-- **Next 3 tasks:** F7 (Snapping guides + remote selection outlines), F8 (P1 extras: align/distribute, export PNG, zoom controls), final two-window verification & 500-obj benchmark.
+- **Next 3 tasks:** F8 (Align/Distribute + Export PNG + 500-obj benchmark & checklist).
 
 ## Task Table
 
