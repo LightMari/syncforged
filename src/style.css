@@ -124,3 +124,25 @@ body,
     display: none;
   }
 }
+
+.sf-note-editor {
+  position: fixed;
+  z-index: 15;
+  transform-origin: top left;
+  padding: 18px 14px 14px;
+  border: none;
+  border-radius: 10px;
+  outline: none;
+  resize: none;
+  overflow: auto;
+  font-family: Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+  font-size: 15px;
+  line-height: 21px;
+  font-weight: 500;
+  background: transparent;
+  user-select: text;
+}
+
+.sf-note-editor::placeholder {
+  color: rgba(17, 19, 24, 0.45);
+}
