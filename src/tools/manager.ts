@@ -1,13 +1,16 @@
-import { deleteObject } from '../doc/api.ts';
+import { deleteObjects, moveObjects } from '../doc/api.ts';
 import type { CanvasApp } from '../render/app.ts';
 import type { SceneController } from '../render/scene.ts';
 import { createArrowTool } from './arrow.ts';
 import { createDeleteTool } from './delete.ts';
 import { createEllipseTool } from './ellipse.ts';
+import { createFrameTool } from './frame.ts';
+import { createLineTool } from './line.ts';
 import { createNoteTool } from './note.ts';
 import { createPenTool } from './pen.ts';
 import { createRectTool } from './rect.ts';
 import { createSelectTool } from './select.ts';
+import { createTextTool } from './text.ts';
 import type { ToolContext, ToolHandler, ToolId } from './types.ts';
 
 export interface ToolManager {
@@ -17,9 +20,12 @@ export interface ToolManager {
   setActiveColor(color: string): void;
   getSelectedId(): string | null;
   setSelectedId(id: string | null): void;
+  getSelectedIds(): string[];
+  setSelectedIds(ids: string[]): void;
+  toggleSelectedId(id: string): void;
   onToolChange(listener: (tool: ToolId) => void): () => void;
   onColorChange(listener: (color: string) => void): () => void;
-  onSelectionChange(listener: (id: string | null) => void): () => void;
+  onSelectionChange(listener: (ids: string[]) => void): () => void;
   destroy(): void;
 }
 
@@ -37,20 +43,50 @@ export function createToolManager(deps: ToolManagerDeps): ToolManager {
 
   let activeToolId: ToolId = 'select';
   let activeColor = deps.initialColor;
-  let selectedId: string | null = null;
+  let selectedIds: string[] = [];
   let activePointerId: number | null = null;
 
   const toolListeners = new Set<(tool: ToolId) => void>();
   const colorListeners = new Set<(color: string) => void>();
-  const selectionListeners = new Set<(id: string | null) => void>();
+  const selectionListeners = new Set<(ids: string[]) => void>();
+
+  function setSelectedIds(ids: string[]): void {
+    const deduped = Array.from(new Set(ids));
+    if (
+      deduped.length === selectedIds.length &&
+      deduped.every((v, idx) => v === selectedIds[idx])
+    ) {
+      return;
+    }
+    selectedIds = deduped;
+    tools.select.refreshOverlay?.();
+    for (const listener of selectionListeners) {
+      listener(selectedIds);
+    }
+  }
+
+  function setSelectedId(id: string | null): void {
+    setSelectedIds(id ? [id] : []);
+  }
+
+  function toggleSelectedId(id: string): void {
+    if (selectedIds.includes(id)) {
+      setSelectedIds(selectedIds.filter((x) => x !== id));
+    } else {
+      setSelectedIds([...selectedIds, id]);
+    }
+  }
 
   const ctx: ToolContext = {
     canvasApp,
     scene,
     getActiveColor: () => activeColor,
     setActiveColor,
-    getSelectedId: () => selectedId,
+    getSelectedId: () => selectedIds[0] ?? null,
     setSelectedId,
+    getSelectedIds: () => selectedIds,
+    setSelectedIds,
+    toggleSelectedId,
     getActiveTool: () => activeToolId,
     setActiveTool,
     openNoteEditor: deps.openNoteEditor,
@@ -60,10 +96,13 @@ export function createToolManager(deps: ToolManagerDeps): ToolManager {
 
   const tools: Record<ToolId, ToolHandler> = {
     select: createSelectTool(ctx),
+    frame: createFrameTool(ctx),
     note: createNoteTool(ctx),
     rect: createRectTool(ctx),
     ellipse: createEllipseTool(ctx),
+    line: createLineTool(ctx),
     arrow: createArrowTool(ctx),
+    text: createTextTool(ctx),
     pen: createPenTool(ctx),
     delete: createDeleteTool(ctx),
   };
@@ -93,15 +132,6 @@ export function createToolManager(deps: ToolManagerDeps): ToolManager {
     activeColor = color;
     for (const listener of colorListeners) {
       listener(color);
-    }
-  }
-
-  function setSelectedId(id: string | null): void {
-    if (id === selectedId) return;
-    selectedId = id;
-    tools.select.refreshOverlay?.();
-    for (const listener of selectionListeners) {
-      listener(id);
     }
   }
 
@@ -141,7 +171,7 @@ export function createToolManager(deps: ToolManagerDeps): ToolManager {
   function isEditableTarget(target: EventTarget | null): boolean {
     if (!(target instanceof HTMLElement)) return false;
     const tag = target.tagName;
-    return tag === 'TEXTAREA' || tag === 'INPUT' || target.isContentEditable;
+    return tag === 'TEXTAREA' || tag === 'INPUT' || tag === 'SELECT' || target.isContentEditable;
   }
 
   function onKeyDown(e: KeyboardEvent): void {
@@ -150,20 +180,36 @@ export function createToolManager(deps: ToolManagerDeps): ToolManager {
 
     const key = e.key.toLowerCase();
     if (key === 'v' || key === '1') setActiveTool('select');
+    else if (key === 'f') setActiveTool('frame');
     else if (key === 'n' || key === '2') setActiveTool('note');
     else if (key === 'r' || key === '3') setActiveTool('rect');
     else if (key === 'o' || key === '4') setActiveTool('ellipse');
+    else if (key === 'l') setActiveTool('line');
     else if (key === 'a' || key === '5') setActiveTool('arrow');
+    else if (key === 't') setActiveTool('text');
     else if (key === 'p' || key === '6') setActiveTool('pen');
     else if (key === 'x' || key === '7') setActiveTool('delete');
     else if (e.key === 'Delete' || e.key === 'Backspace') {
-      if (selectedId) {
-        const toDelete = selectedId;
-        setSelectedId(null);
-        deleteObject(toDelete);
+      if (selectedIds.length > 0) {
+        const toDelete = [...selectedIds];
+        setSelectedIds([]);
+        deleteObjects(toDelete);
+      }
+    } else if (
+      e.key === 'ArrowLeft' ||
+      e.key === 'ArrowRight' ||
+      e.key === 'ArrowUp' ||
+      e.key === 'ArrowDown'
+    ) {
+      if (selectedIds.length > 0) {
+        e.preventDefault();
+        const step = e.shiftKey ? 10 : 1;
+        const dx = e.key === 'ArrowLeft' ? -step : e.key === 'ArrowRight' ? step : 0;
+        const dy = e.key === 'ArrowUp' ? -step : e.key === 'ArrowDown' ? step : 0;
+        moveObjects(selectedIds, dx, dy);
       }
     } else if (e.key === 'Escape') {
-      setSelectedId(null);
+      setSelectedIds([]);
       setActiveTool('select');
     }
   }
@@ -173,8 +219,9 @@ export function createToolManager(deps: ToolManagerDeps): ToolManager {
   });
 
   const unsubScene = scene.onAfterSync(() => {
-    if (selectedId && !scene.getObjectBounds(selectedId)) {
-      setSelectedId(null);
+    const alive = selectedIds.filter((id) => Boolean(scene.getObjectBounds(id)));
+    if (alive.length !== selectedIds.length) {
+      setSelectedIds(alive);
     } else {
       tools.select.refreshOverlay?.();
     }
@@ -193,8 +240,11 @@ export function createToolManager(deps: ToolManagerDeps): ToolManager {
     setActiveTool,
     getActiveColor: () => activeColor,
     setActiveColor,
-    getSelectedId: () => selectedId,
+    getSelectedId: () => selectedIds[0] ?? null,
     setSelectedId,
+    getSelectedIds: () => selectedIds,
+    setSelectedIds,
+    toggleSelectedId,
     onToolChange(listener) {
       toolListeners.add(listener);
       return () => toolListeners.delete(listener);

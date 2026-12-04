@@ -1,4 +1,4 @@
-import { updateObject } from '../doc/api.ts';
+import { getObjectSnapshot, updateObject } from '../doc/api.ts';
 import type { ToolManager } from '../tools/manager.ts';
 
 export const PALETTE_COLORS = [
@@ -37,9 +37,15 @@ export function createColorPalette(
     btn.setAttribute('aria-label', `Color ${swatch.name}`);
     btn.addEventListener('click', () => {
       toolManager.setActiveColor(swatch.hex);
-      const selectedId = toolManager.getSelectedId();
-      if (selectedId) {
-        updateObject(selectedId, { color: swatch.hex });
+      const selectedIds = toolManager.getSelectedIds();
+      for (const id of selectedIds) {
+        const snap = getObjectSnapshot(id);
+        if (!snap) continue;
+        if (snap.type === 'arrow' || snap.type === 'line' || snap.type === 'stroke') {
+          updateObject(id, { color: swatch.hex, stroke: swatch.hex });
+        } else {
+          updateObject(id, { color: swatch.hex, fill: swatch.hex });
+        }
       }
     });
     group.appendChild(btn);

@@ -1,7 +1,17 @@
 import type { CanvasApp } from '../render/app.ts';
 import type { SceneController } from '../render/scene.ts';
 
-export type ToolId = 'select' | 'note' | 'rect' | 'ellipse' | 'arrow' | 'pen' | 'delete';
+export type ToolId =
+  | 'select'
+  | 'frame'
+  | 'note'
+  | 'rect'
+  | 'ellipse'
+  | 'line'
+  | 'arrow'
+  | 'text'
+  | 'pen'
+  | 'delete';
 
 export interface ToolContext {
   canvasApp: CanvasApp;
@@ -10,6 +20,9 @@ export interface ToolContext {
   setActiveColor(color: string): void;
   getSelectedId(): string | null;
   setSelectedId(id: string | null): void;
+  getSelectedIds(): string[];
+  setSelectedIds(ids: string[]): void;
+  toggleSelectedId(id: string): void;
   getActiveTool(): ToolId;
   setActiveTool(tool: ToolId): void;
   openNoteEditor(id: string): void;

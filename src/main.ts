@@ -69,7 +69,7 @@ async function bootstrap(): Promise<void> {
 
   const awareness = createAwarenessController(sync.awareness, canvasApp, userController.getName());
   userController.onChange((name) => awareness.setLocalName(name));
-  toolManager.onSelectionChange((id) => awareness.setLocalSelection(id ? [id] : []));
+  toolManager.onSelectionChange((ids) => awareness.setLocalSelection(ids));
 
   const roomModal = createRoomModal(document.body, roomId, sync.wsUrl);
   statusBar.onRoomClick(() => roomModal.open());

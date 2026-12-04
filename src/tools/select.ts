@@ -1,42 +1,65 @@
 import { Graphics } from 'pixi.js';
 import {
   bringToFront,
+  getDescendants,
   getObjectSnapshot,
-  moveObject,
+  getOrderedObjectIds,
+  moveObjects,
+  reparentObject,
   resizeObject,
   updateObject,
 } from '../doc/api.ts';
+import { objects, readObjectSnapshot, type CanvasObjectSnapshot } from '../doc/schema.ts';
 import { stopUndoCapture } from '../doc/undo.ts';
 import { resolveArrowEndpoints } from '../render/shapes/arrow.ts';
 import type { Bounds } from '../render/shapes/utils.ts';
 import type { ToolContext, ToolHandler } from './types.ts';
 
-type HandleKind = 'nw' | 'ne' | 'sw' | 'se' | 'arrow-start' | 'arrow-end';
+type ResizeHandleKind = 'nw' | 'n' | 'ne' | 'e' | 'se' | 's' | 'sw' | 'w';
+type HandleKind = ResizeHandleKind | 'rotate' | 'arrow-start' | 'arrow-end';
 
 type DragState =
   | {
       kind: 'move';
-      id: string;
-      startWorldX: number;
-      startWorldY: number;
-      origX: number;
-      origY: number;
+      ids: string[];
+      lastWorldX: number;
+      lastWorldY: number;
+      accumDx: number;
+      accumDy: number;
       lastSentAt: number;
-      pendingX: number;
-      pendingY: number;
     }
   | {
-      kind: 'resize';
+      kind: 'resize-single';
       id: string;
-      handle: 'nw' | 'ne' | 'sw' | 'se';
+      handle: ResizeHandleKind;
       startWorldX: number;
       startWorldY: number;
       origX: number;
       origY: number;
       origW: number;
       origH: number;
+      rotationDeg: number;
       lastSentAt: number;
       pendingBounds: Bounds;
+    }
+  | {
+      kind: 'resize-multi';
+      items: Array<{ id: string; x: number; y: number; w: number; h: number }>;
+      handle: ResizeHandleKind;
+      startWorldX: number;
+      startWorldY: number;
+      origBox: Bounds;
+      lastSentAt: number;
+    }
+  | {
+      kind: 'rotate';
+      id: string;
+      cx: number;
+      cy: number;
+      startAngleRad: number;
+      origRotationDeg: number;
+      lastSentAt: number;
+      pendingDeg: number;
     }
   | {
       kind: 'arrow-handle';
@@ -45,11 +68,31 @@ type DragState =
       lastSentAt: number;
       pendingX: number;
       pendingY: number;
+    }
+  | {
+      kind: 'marquee';
+      startScreenX: number;
+      startScreenY: number;
+      curScreenX: number;
+      curScreenY: number;
+      additive: boolean;
+      baseIds: string[];
     };
 
 const THROTTLE_MS = 32;
-const MIN_SIZE = 24;
-const HANDLE_HALF = 5;
+const MIN_SIZE = 16;
+const HANDLE_HALF = 4.5;
+const ROTATE_OFFSET_PX = 24;
+
+function rotatePoint(px: number, py: number, cx: number, cy: number, deg: number): { x: number; y: number } {
+  if (!deg) return { x: px, y: py };
+  const rad = (deg * Math.PI) / 180;
+  const cos = Math.cos(rad);
+  const sin = Math.sin(rad);
+  const dx = px - cx;
+  const dy = py - cy;
+  return { x: cx + dx * cos - dy * sin, y: cy + dx * sin + dy * cos };
+}
 
 export function createSelectTool(ctx: ToolContext): ToolHandler {
   const overlay = new Graphics();
@@ -61,39 +104,116 @@ export function createSelectTool(ctx: ToolContext): ToolHandler {
 
   function resolveBoundsForSnap(id: string): Bounds | undefined {
     const snap = getObjectSnapshot(id);
-    if (!snap || snap.type === 'arrow') return undefined;
+    if (!snap || snap.type === 'arrow' || snap.type === 'line') return undefined;
     return { x: snap.x, y: snap.y, w: snap.w, h: snap.h };
   }
 
-  function getHandleScreenPositions(id: string): Array<{ kind: HandleKind; sx: number; sy: number }> {
-    const snap = getObjectSnapshot(id);
-    if (!snap) return [];
+  function resolveGroupAncestor(id: string): string {
+    let cur = id;
+    const seen = new Set<string>([id]);
+    let snap = getObjectSnapshot(cur);
+    while (snap?.parentId && !seen.has(snap.parentId)) {
+      seen.add(snap.parentId);
+      const parentSnap = getObjectSnapshot(snap.parentId);
+      if (!parentSnap || parentSnap.type !== 'group' || parentSnap.locked || !parentSnap.visible) {
+        break;
+      }
+      cur = parentSnap.id;
+      snap = parentSnap;
+    }
+    return cur;
+  }
 
-    if (snap.type === 'arrow') {
-      const ep = resolveArrowEndpoints(snap, resolveBoundsForSnap);
-      const p1 = ctx.canvasApp.worldToScreen(ep.x1, ep.y1);
-      const p2 = ctx.canvasApp.worldToScreen(ep.x2, ep.y2);
-      return [
-        { kind: 'arrow-start', sx: p1.x, sy: p1.y },
-        { kind: 'arrow-end', sx: p2.x, sy: p2.y },
-      ];
+  function computeMultiBounds(ids: string[]): Bounds | null {
+    let minX = Number.POSITIVE_INFINITY;
+    let minY = Number.POSITIVE_INFINITY;
+    let maxX = Number.NEGATIVE_INFINITY;
+    let maxY = Number.NEGATIVE_INFINITY;
+    let found = false;
+
+    for (const id of ids) {
+      const b = ctx.scene.getObjectBounds(id);
+      if (!b) continue;
+      found = true;
+      minX = Math.min(minX, b.x);
+      minY = Math.min(minY, b.y);
+      maxX = Math.max(maxX, b.x + b.w);
+      maxY = Math.max(maxY, b.y + b.h);
+    }
+    if (!found) return null;
+    return {
+      x: minX,
+      y: minY,
+      w: Math.max(12, maxX - minX),
+      h: Math.max(12, maxY - minY),
+    };
+  }
+
+  function getBoxHandleScreenPositions(
+    box: Bounds,
+    rotationDeg: number
+  ): Array<{ kind: HandleKind; sx: number; sy: number }> {
+    const cx = box.x + box.w / 2;
+    const cy = box.y + box.h / 2;
+    const pts: Array<{ kind: ResizeHandleKind; wx: number; wy: number }> = [
+      { kind: 'nw', wx: box.x, wy: box.y },
+      { kind: 'n', wx: cx, wy: box.y },
+      { kind: 'ne', wx: box.x + box.w, wy: box.y },
+      { kind: 'e', wx: box.x + box.w, wy: cy },
+      { kind: 'se', wx: box.x + box.w, wy: box.y + box.h },
+      { kind: 's', wx: cx, wy: box.y + box.h },
+      { kind: 'sw', wx: box.x, wy: box.y + box.h },
+      { kind: 'w', wx: box.x, wy: cy },
+    ];
+
+    const out: Array<{ kind: HandleKind; sx: number; sy: number }> = pts.map((p) => {
+      const rp = rotatePoint(p.wx, p.wy, cx, cy, rotationDeg);
+      const sp = ctx.canvasApp.worldToScreen(rp.x, rp.y);
+      return { kind: p.kind, sx: sp.x, sy: sp.y };
+    });
+
+    if (rotationDeg !== undefined) {
+      const topMid = out.find((h) => h.kind === 'n')!;
+      const rad = (rotationDeg * Math.PI) / 180;
+      const rx = Math.sin(rad) * ROTATE_OFFSET_PX;
+      const ry = -Math.cos(rad) * ROTATE_OFFSET_PX;
+      out.push({
+        kind: 'rotate',
+        sx: topMid.sx + rx,
+        sy: topMid.sy + ry,
+      });
     }
 
-    const tl = ctx.canvasApp.worldToScreen(snap.x, snap.y);
-    const br = ctx.canvasApp.worldToScreen(snap.x + snap.w, snap.y + snap.h);
-    return [
-      { kind: 'nw', sx: tl.x, sy: tl.y },
-      { kind: 'ne', sx: br.x, sy: tl.y },
-      { kind: 'sw', sx: tl.x, sy: br.y },
-      { kind: 'se', sx: br.x, sy: br.y },
-    ];
+    return out;
+  }
+
+  function getHandleScreenPositions(): Array<{ kind: HandleKind; sx: number; sy: number }> {
+    const ids = ctx.getSelectedIds();
+    if (ids.length === 0) return [];
+
+    if (ids.length === 1) {
+      const snap = getObjectSnapshot(ids[0]);
+      if (!snap) return [];
+      if (snap.type === 'arrow' || snap.type === 'line') {
+        const ep = resolveArrowEndpoints(snap, resolveBoundsForSnap);
+        const p1 = ctx.canvasApp.worldToScreen(ep.x1, ep.y1);
+        const p2 = ctx.canvasApp.worldToScreen(ep.x2, ep.y2);
+        return [
+          { kind: 'arrow-start', sx: p1.x, sy: p1.y },
+          { kind: 'arrow-end', sx: p2.x, sy: p2.y },
+        ];
+      }
+      return getBoxHandleScreenPositions({ x: snap.x, y: snap.y, w: snap.w, h: snap.h }, snap.rotation);
+    }
+
+    const box = computeMultiBounds(ids);
+    if (!box) return [];
+    // Multi-select uses 8 resize handles without rotation handle
+    return getBoxHandleScreenPositions(box, 0).filter((h) => h.kind !== 'rotate');
   }
 
   function hitTestHandle(screenX: number, screenY: number): HandleKind | null {
-    const selectedId = ctx.getSelectedId();
-    if (!selectedId) return null;
-
-    const handles = getHandleScreenPositions(selectedId);
+    const handles = getHandleScreenPositions();
     for (const h of handles) {
       if (Math.abs(screenX - h.sx) <= 9 && Math.abs(screenY - h.sy) <= 9) {
         return h.kind;
@@ -106,51 +226,201 @@ export function createSelectTool(ctx: ToolContext): ToolHandler {
     overlay.clear();
     if (ctx.getActiveTool() !== 'select') return;
 
-    const selectedId = ctx.getSelectedId();
-    if (!selectedId) return;
+    if (drag?.kind === 'marquee') {
+      const mx = Math.min(drag.startScreenX, drag.curScreenX);
+      const my = Math.min(drag.startScreenY, drag.curScreenY);
+      const mw = Math.abs(drag.curScreenX - drag.startScreenX);
+      const mh = Math.abs(drag.curScreenY - drag.startScreenY);
+      overlay
+        .rect(mx, my, mw, mh)
+        .fill({ color: 0x3b82f6, alpha: 0.14 })
+        .stroke({ color: 0x7da9ff, width: 1.5, alpha: 0.95 });
+    }
 
-    const snap = getObjectSnapshot(selectedId);
-    if (!snap) return;
+    const ids = ctx.getSelectedIds();
+    if (ids.length === 0) return;
 
-    if (snap.type === 'arrow') {
-      const ep = resolveArrowEndpoints(snap, resolveBoundsForSnap);
-      const p1 = ctx.canvasApp.worldToScreen(ep.x1, ep.y1);
-      const p2 = ctx.canvasApp.worldToScreen(ep.x2, ep.y2);
+    if (ids.length === 1) {
+      const snap = getObjectSnapshot(ids[0]);
+      if (!snap) return;
+
+      if (snap.type === 'arrow' || snap.type === 'line') {
+        const ep = resolveArrowEndpoints(snap, resolveBoundsForSnap);
+        const p1 = ctx.canvasApp.worldToScreen(ep.x1, ep.y1);
+        const p2 = ctx.canvasApp.worldToScreen(ep.x2, ep.y2);
+
+        overlay
+          .moveTo(p1.x, p1.y)
+          .lineTo(p2.x, p2.y)
+          .stroke({ color: 0x7da9ff, width: 1.5, alpha: 0.75 });
+
+        for (const p of [p1, p2]) {
+          overlay
+            .circle(p.x, p.y, HANDLE_HALF + 1)
+            .fill({ color: 0xffffff })
+            .stroke({ color: 0x3b82f6, width: 2 });
+        }
+        return;
+      }
+
+      const handles = getBoxHandleScreenPositions(
+        { x: snap.x, y: snap.y, w: snap.w, h: snap.h },
+        snap.rotation
+      );
+      const nw = handles.find((h) => h.kind === 'nw')!;
+      const ne = handles.find((h) => h.kind === 'ne')!;
+      const se = handles.find((h) => h.kind === 'se')!;
+      const sw = handles.find((h) => h.kind === 'sw')!;
+      const n = handles.find((h) => h.kind === 'n')!;
+      const rot = handles.find((h) => h.kind === 'rotate')!;
 
       overlay
-        .moveTo(p1.x, p1.y)
-        .lineTo(p2.x, p2.y)
-        .stroke({ color: 0x7da9ff, width: 1.5, alpha: 0.75 });
+        .poly([nw.sx, nw.sy, ne.sx, ne.sy, se.sx, se.sy, sw.sx, sw.sy], true)
+        .stroke({ color: 0x7da9ff, width: 1.75, alpha: 0.95 });
 
-      for (const p of [p1, p2]) {
-        overlay
-          .circle(p.x, p.y, HANDLE_HALF + 1)
-          .fill({ color: 0xffffff })
-          .stroke({ color: 0x3b82f6, width: 2 });
+      overlay
+        .moveTo(n.sx, n.sy)
+        .lineTo(rot.sx, rot.sy)
+        .stroke({ color: 0x7da9ff, width: 1.5, alpha: 0.9 });
+
+      for (const h of handles) {
+        if (h.kind === 'rotate') {
+          overlay
+            .circle(h.sx, h.sy, HANDLE_HALF + 0.5)
+            .fill({ color: 0xffd34a })
+            .stroke({ color: 0x111318, width: 1.75 });
+        } else {
+          overlay
+            .rect(h.sx - HANDLE_HALF, h.sy - HANDLE_HALF, HANDLE_HALF * 2, HANDLE_HALF * 2)
+            .fill({ color: 0xffffff })
+            .stroke({ color: 0x3b82f6, width: 1.75 });
+        }
       }
       return;
     }
 
-    const tl = ctx.canvasApp.worldToScreen(snap.x, snap.y);
-    const br = ctx.canvasApp.worldToScreen(snap.x + snap.w, snap.y + snap.h);
-    const x = tl.x - 4;
-    const y = tl.y - 4;
-    const w = Math.max(8, br.x - tl.x + 8);
-    const h = Math.max(8, br.y - tl.y + 8);
-
-    overlay.rect(x, y, w, h).stroke({ color: 0x7da9ff, width: 1.75, alpha: 0.95 });
-
-    const corners = [
-      { cx: tl.x, cy: tl.y },
-      { cx: br.x, cy: tl.y },
-      { cx: tl.x, cy: br.y },
-      { cx: br.x, cy: br.y },
-    ];
-    for (const c of corners) {
+    // Multi-selection: subtle per-item outlines + combined bounding box with 8 handles
+    for (const id of ids) {
+      const b = ctx.scene.getObjectBounds(id);
+      if (!b) continue;
+      const tl = ctx.canvasApp.worldToScreen(b.x, b.y);
+      const br = ctx.canvasApp.worldToScreen(b.x + b.w, b.y + b.h);
       overlay
-        .rect(c.cx - HANDLE_HALF, c.cy - HANDLE_HALF, HANDLE_HALF * 2, HANDLE_HALF * 2)
+        .rect(tl.x, tl.y, Math.max(4, br.x - tl.x), Math.max(4, br.y - tl.y))
+        .stroke({ color: 0x7da9ff, width: 1, alpha: 0.55 });
+    }
+
+    const box = computeMultiBounds(ids);
+    if (!box) return;
+    const handles = getBoxHandleScreenPositions(box, 0).filter((h) => h.kind !== 'rotate');
+    const nw = handles.find((h) => h.kind === 'nw')!;
+    const se = handles.find((h) => h.kind === 'se')!;
+    overlay
+      .rect(nw.sx, nw.sy, Math.max(4, se.sx - nw.sx), Math.max(4, se.sy - nw.sy))
+      .stroke({ color: 0x7da9ff, width: 1.75, alpha: 0.95 });
+
+    for (const h of handles) {
+      overlay
+        .rect(h.sx - HANDLE_HALF, h.sy - HANDLE_HALF, HANDLE_HALF * 2, HANDLE_HALF * 2)
         .fill({ color: 0xffffff })
         .stroke({ color: 0x3b82f6, width: 1.75 });
+    }
+  }
+
+  function computeResizedBox(
+    orig: Bounds,
+    handle: ResizeHandleKind,
+    dx: number,
+    dy: number,
+    keepAspect: boolean,
+    fromCenter: boolean
+  ): Bounds {
+    let x = orig.x;
+    let y = orig.y;
+    let w = orig.w;
+    let h = orig.h;
+
+    const hasW = handle.includes('w');
+    const hasE = handle.includes('e');
+    const hasN = handle.includes('n');
+    const hasS = handle.includes('s');
+
+    const factor = fromCenter ? 2 : 1;
+
+    if (hasE) {
+      w = Math.max(MIN_SIZE, orig.w + dx * factor);
+      if (fromCenter) x = orig.x + (orig.w - w) / 2;
+    } else if (hasW) {
+      w = Math.max(MIN_SIZE, orig.w - dx * factor);
+      x = fromCenter ? orig.x + (orig.w - w) / 2 : orig.x + (orig.w - w);
+    }
+
+    if (hasS) {
+      h = Math.max(MIN_SIZE, orig.h + dy * factor);
+      if (fromCenter) y = orig.y + (orig.h - h) / 2;
+    } else if (hasN) {
+      h = Math.max(MIN_SIZE, orig.h - dy * factor);
+      y = fromCenter ? orig.y + (orig.h - h) / 2 : orig.y + (orig.h - h);
+    }
+
+    if (keepAspect && orig.h > 0) {
+      const ratio = orig.w / orig.h;
+      if (hasE || hasW) {
+        const nextH = Math.max(MIN_SIZE, w / ratio);
+        if (fromCenter) y = orig.y + (orig.h - nextH) / 2;
+        else if (hasN) y = orig.y + (orig.h - nextH);
+        h = nextH;
+      } else {
+        const nextW = Math.max(MIN_SIZE, h * ratio);
+        if (fromCenter) x = orig.x + (orig.w - nextW) / 2;
+        w = nextW;
+      }
+    }
+
+    return { x, y, w, h };
+  }
+
+  function selectInMarquee(sx1: number, sy1: number, sx2: number, sy2: number): string[] {
+    const w1 = ctx.canvasApp.screenToWorld(Math.min(sx1, sx2), Math.min(sy1, sy2));
+    const w2 = ctx.canvasApp.screenToWorld(Math.max(sx1, sx2), Math.max(sy1, sy2));
+    const hits: string[] = [];
+
+    for (const id of getOrderedObjectIds()) {
+      const map = objects.get(id);
+      if (!map) continue;
+      const snap = readObjectSnapshot(map);
+      if (!snap.visible || snap.locked || snap.type === 'group') continue;
+      const b = ctx.scene.getObjectBounds(id);
+      if (!b) continue;
+      const overlaps =
+        b.x + b.w >= w1.x && b.x <= w2.x && b.y + b.h >= w1.y && b.y <= w2.y;
+      if (overlaps) {
+        const resolved = resolveGroupAncestor(id);
+        if (!hits.includes(resolved)) hits.push(resolved);
+      }
+    }
+    return hits;
+  }
+
+  function autoReparentMovedObjects(ids: string[]): void {
+    const movingAll = new Set<string>(ids);
+    for (const d of getDescendants(ids)) {
+      movingAll.add(d);
+    }
+
+    for (const id of ids) {
+      const snap = getObjectSnapshot(id);
+      if (!snap || snap.type === 'frame' || snap.type === 'arrow' || snap.type === 'line') continue;
+      if (snap.parentId) {
+        const pSnap = getObjectSnapshot(snap.parentId);
+        if (pSnap && pSnap.type === 'group') continue;
+      }
+      const cx = snap.x + snap.w / 2;
+      const cy = snap.y + snap.h / 2;
+      const targetFrame = ctx.scene.hitTestFrameAt(cx, cy, movingAll);
+      if ((snap.parentId ?? null) !== targetFrame) {
+        reparentObject(id, targetFrame);
+      }
     }
   }
 
@@ -171,123 +441,248 @@ export function createSelectTool(ctx: ToolContext): ToolHandler {
       const sy = e.clientY - rect.top;
 
       const handle = hitTestHandle(sx, sy);
-      const selectedId = ctx.getSelectedId();
+      const selectedIds = ctx.getSelectedIds();
 
-      if (handle && selectedId) {
-        const snap = getObjectSnapshot(selectedId);
-        if (!snap) return;
+      if (handle && selectedIds.length > 0) {
+        stopUndoCapture();
 
-        if (handle === 'arrow-start' || handle === 'arrow-end') {
-          stopUndoCapture();
-          const ep = resolveArrowEndpoints(snap, resolveBoundsForSnap);
+        if (selectedIds.length === 1) {
+          const id = selectedIds[0];
+          const snap = getObjectSnapshot(id);
+          if (!snap || snap.locked) return;
+
+          if (handle === 'arrow-start' || handle === 'arrow-end') {
+            const ep = resolveArrowEndpoints(snap, resolveBoundsForSnap);
+            drag = {
+              kind: 'arrow-handle',
+              id,
+              endpoint: handle,
+              lastSentAt: 0,
+              pendingX: handle === 'arrow-start' ? ep.x1 : ep.x2,
+              pendingY: handle === 'arrow-start' ? ep.y1 : ep.y2,
+            };
+            return;
+          }
+
+          if (handle === 'rotate') {
+            const cx = snap.x + snap.w / 2;
+            const cy = snap.y + snap.h / 2;
+            drag = {
+              kind: 'rotate',
+              id,
+              cx,
+              cy,
+              startAngleRad: Math.atan2(worldY - cy, worldX - cx),
+              origRotationDeg: snap.rotation,
+              lastSentAt: 0,
+              pendingDeg: snap.rotation,
+            };
+            return;
+          }
+
           drag = {
-            kind: 'arrow-handle',
-            id: selectedId,
-            endpoint: handle,
+            kind: 'resize-single',
+            id,
+            handle,
+            startWorldX: worldX,
+            startWorldY: worldY,
+            origX: snap.x,
+            origY: snap.y,
+            origW: snap.w,
+            origH: snap.h,
+            rotationDeg: snap.rotation,
             lastSentAt: 0,
-            pendingX: handle === 'arrow-start' ? ep.x1 : ep.x2,
-            pendingY: handle === 'arrow-start' ? ep.y1 : ep.y2,
+            pendingBounds: { x: snap.x, y: snap.y, w: snap.w, h: snap.h },
           };
           return;
         }
 
-        stopUndoCapture();
-        drag = {
-          kind: 'resize',
-          id: selectedId,
-          handle,
-          startWorldX: worldX,
-          startWorldY: worldY,
-          origX: snap.x,
-          origY: snap.y,
-          origW: snap.w,
-          origH: snap.h,
-          lastSentAt: 0,
-          pendingBounds: { x: snap.x, y: snap.y, w: snap.w, h: snap.h },
-        };
-        return;
+        if (handle !== 'rotate' && handle !== 'arrow-start' && handle !== 'arrow-end') {
+          const box = computeMultiBounds(selectedIds);
+          if (!box) return;
+          const items = selectedIds
+            .map((id) => getObjectSnapshot(id))
+            .filter((s): s is CanvasObjectSnapshot => Boolean(s && !s.locked))
+            .map((s) => ({ id: s.id, x: s.x, y: s.y, w: s.w, h: s.h }));
+          if (items.length === 0) return;
+
+          drag = {
+            kind: 'resize-multi',
+            items,
+            handle,
+            startWorldX: worldX,
+            startWorldY: worldY,
+            origBox: box,
+            lastSentAt: 0,
+          };
+          return;
+        }
       }
 
-      const hitId = ctx.scene.hitTest(worldX, worldY);
-      if (!hitId) {
-        ctx.setSelectedId(null);
+      const rawHitId = ctx.scene.hitTest(worldX, worldY);
+      if (!rawHitId) {
+        if (!e.shiftKey) {
+          ctx.setSelectedIds([]);
+        }
+        drag = {
+          kind: 'marquee',
+          startScreenX: sx,
+          startScreenY: sy,
+          curScreenX: sx,
+          curScreenY: sy,
+          additive: e.shiftKey,
+          baseIds: [...ctx.getSelectedIds()],
+        };
         refreshOverlay();
         return;
       }
 
       const now = performance.now();
-      const isDoubleClick = lastClickId === hitId && now - lastClickTime < 350;
-      lastClickId = hitId;
+      const isDoubleClick = lastClickId === rawHitId && now - lastClickTime < 350;
+      lastClickId = rawHitId;
       lastClickTime = now;
 
-      ctx.setSelectedId(hitId);
-      const snap = getObjectSnapshot(hitId);
-      if (!snap) return;
-
-      if (isDoubleClick && snap.type === 'note') {
-        ctx.openNoteEditor(hitId);
+      const rawSnap = getObjectSnapshot(rawHitId);
+      if (isDoubleClick && rawSnap && (rawSnap.type === 'note' || rawSnap.type === 'text')) {
+        ctx.setSelectedIds([rawHitId]);
+        ctx.openNoteEditor(rawHitId);
         return;
       }
 
+      const targetId = resolveGroupAncestor(rawHitId);
+
+      if (e.shiftKey) {
+        ctx.toggleSelectedId(targetId);
+        refreshOverlay();
+        return;
+      }
+
+      if (!selectedIds.includes(targetId)) {
+        ctx.setSelectedIds([targetId]);
+        if (selectedIds.length <= 1) {
+          bringToFront(targetId);
+        }
+      }
+
+      const activeIds = ctx.getSelectedIds().filter((id) => {
+        const s = getObjectSnapshot(id);
+        return Boolean(s && !s.locked);
+      });
+      if (activeIds.length === 0) return;
+
       stopUndoCapture();
-      bringToFront(hitId);
       drag = {
         kind: 'move',
-        id: hitId,
-        startWorldX: worldX,
-        startWorldY: worldY,
-        origX: snap.x,
-        origY: snap.y,
+        ids: activeIds,
+        lastWorldX: worldX,
+        lastWorldY: worldY,
+        accumDx: 0,
+        accumDy: 0,
         lastSentAt: 0,
-        pendingX: snap.x,
-        pendingY: snap.y,
       };
       refreshOverlay();
     },
-    onPointerMove(_e: PointerEvent, worldX: number, worldY: number) {
+    onPointerMove(e: PointerEvent, worldX: number, worldY: number) {
       if (!drag) return;
       const now = performance.now();
 
+      if (drag.kind === 'marquee') {
+        const rect = ctx.canvasApp.app.canvas.getBoundingClientRect();
+        drag.curScreenX = e.clientX - rect.left;
+        drag.curScreenY = e.clientY - rect.top;
+        const hits = selectInMarquee(
+          drag.startScreenX,
+          drag.startScreenY,
+          drag.curScreenX,
+          drag.curScreenY
+        );
+        if (drag.additive) {
+          const merged = new Set([...drag.baseIds, ...hits]);
+          ctx.setSelectedIds(Array.from(merged));
+        } else {
+          ctx.setSelectedIds(hits);
+        }
+        refreshOverlay();
+        return;
+      }
+
       if (drag.kind === 'move') {
-        drag.pendingX = drag.origX + (worldX - drag.startWorldX);
-        drag.pendingY = drag.origY + (worldY - drag.startWorldY);
+        const stepDx = worldX - drag.lastWorldX;
+        const stepDy = worldY - drag.lastWorldY;
+        drag.lastWorldX = worldX;
+        drag.lastWorldY = worldY;
+        drag.accumDx += stepDx;
+        drag.accumDy += stepDy;
+
         if (now - drag.lastSentAt >= THROTTLE_MS) {
           drag.lastSentAt = now;
-          moveObject(drag.id, drag.pendingX, drag.pendingY);
+          const dx = drag.accumDx;
+          const dy = drag.accumDy;
+          drag.accumDx = 0;
+          drag.accumDy = 0;
+          moveObjects(drag.ids, dx, dy);
         }
         return;
       }
 
-      if (drag.kind === 'resize') {
+      if (drag.kind === 'resize-single') {
         const dx = worldX - drag.startWorldX;
         const dy = worldY - drag.startWorldY;
-        let nextX = drag.origX;
-        let nextY = drag.origY;
-        let nextW = drag.origW;
-        let nextH = drag.origH;
-
-        if (drag.handle === 'se') {
-          nextW = Math.max(MIN_SIZE, drag.origW + dx);
-          nextH = Math.max(MIN_SIZE, drag.origH + dy);
-        } else if (drag.handle === 'sw') {
-          nextW = Math.max(MIN_SIZE, drag.origW - dx);
-          nextX = drag.origX + (drag.origW - nextW);
-          nextH = Math.max(MIN_SIZE, drag.origH + dy);
-        } else if (drag.handle === 'ne') {
-          nextW = Math.max(MIN_SIZE, drag.origW + dx);
-          nextH = Math.max(MIN_SIZE, drag.origH - dy);
-          nextY = drag.origY + (drag.origH - nextH);
-        } else if (drag.handle === 'nw') {
-          nextW = Math.max(MIN_SIZE, drag.origW - dx);
-          nextX = drag.origX + (drag.origW - nextW);
-          nextH = Math.max(MIN_SIZE, drag.origH - dy);
-          nextY = drag.origY + (drag.origH - nextH);
-        }
-
-        drag.pendingBounds = { x: nextX, y: nextY, w: nextW, h: nextH };
+        drag.pendingBounds = computeResizedBox(
+          { x: drag.origX, y: drag.origY, w: drag.origW, h: drag.origH },
+          drag.handle,
+          dx,
+          dy,
+          e.shiftKey,
+          e.altKey
+        );
         if (now - drag.lastSentAt >= THROTTLE_MS) {
           drag.lastSentAt = now;
-          resizeObject(drag.id, nextX, nextY, nextW, nextH);
+          const { x, y, w, h } = drag.pendingBounds;
+          resizeObject(drag.id, x, y, w, h);
+        }
+        return;
+      }
+
+      if (drag.kind === 'resize-multi') {
+        if (now - drag.lastSentAt < THROTTLE_MS) return;
+        drag.lastSentAt = now;
+        const dx = worldX - drag.startWorldX;
+        const dy = worldY - drag.startWorldY;
+        const nextBox = computeResizedBox(
+          drag.origBox,
+          drag.handle,
+          dx,
+          dy,
+          e.shiftKey,
+          e.altKey
+        );
+        const sx = nextBox.w / Math.max(1, drag.origBox.w);
+        const sy = nextBox.h / Math.max(1, drag.origBox.h);
+        for (const item of drag.items) {
+          resizeObject(
+            item.id,
+            nextBox.x + (item.x - drag.origBox.x) * sx,
+            nextBox.y + (item.y - drag.origBox.y) * sy,
+            Math.max(MIN_SIZE, item.w * sx),
+            Math.max(MIN_SIZE, item.h * sy)
+          );
+        }
+        return;
+      }
+
+      if (drag.kind === 'rotate') {
+        const angle = Math.atan2(worldY - drag.cy, worldX - drag.cx);
+        let deg = drag.origRotationDeg + ((angle - drag.startAngleRad) * 180) / Math.PI;
+        if (e.shiftKey) {
+          deg = Math.round(deg / 15) * 15;
+        } else {
+          deg = Math.round(deg * 10) / 10;
+        }
+        drag.pendingDeg = ((deg % 360) + 360) % 360;
+        if (now - drag.lastSentAt >= THROTTLE_MS) {
+          drag.lastSentAt = now;
+          updateObject(drag.id, { rotation: drag.pendingDeg });
         }
         return;
       }
@@ -305,18 +700,60 @@ export function createSelectTool(ctx: ToolContext): ToolHandler {
         }
       }
     },
-    onPointerUp(_e: PointerEvent, worldX: number, worldY: number) {
+    onPointerUp(e: PointerEvent, worldX: number, worldY: number) {
       if (!drag) return;
 
-      if (drag.kind === 'move') {
-        const finalX = drag.origX + (worldX - drag.startWorldX);
-        const finalY = drag.origY + (worldY - drag.startWorldY);
-        if (Math.abs(finalX - drag.origX) > 0.25 || Math.abs(finalY - drag.origY) > 0.25) {
-          moveObject(drag.id, finalX, finalY);
+      if (drag.kind === 'marquee') {
+        const rect = ctx.canvasApp.app.canvas.getBoundingClientRect();
+        drag.curScreenX = e.clientX - rect.left;
+        drag.curScreenY = e.clientY - rect.top;
+        if (Math.hypot(drag.curScreenX - drag.startScreenX, drag.curScreenY - drag.startScreenY) >= 4) {
+          const hits = selectInMarquee(
+            drag.startScreenX,
+            drag.startScreenY,
+            drag.curScreenX,
+            drag.curScreenY
+          );
+          if (drag.additive) {
+            ctx.setSelectedIds(Array.from(new Set([...drag.baseIds, ...hits])));
+          } else {
+            ctx.setSelectedIds(hits);
+          }
         }
-      } else if (drag.kind === 'resize') {
+      } else if (drag.kind === 'move') {
+        const dx = drag.accumDx + (worldX - drag.lastWorldX);
+        const dy = drag.accumDy + (worldY - drag.lastWorldY);
+        if (Math.abs(dx) > 0.2 || Math.abs(dy) > 0.2) {
+          moveObjects(drag.ids, dx, dy);
+        }
+        autoReparentMovedObjects(drag.ids);
+      } else if (drag.kind === 'resize-single') {
         const { x, y, w, h } = drag.pendingBounds;
         resizeObject(drag.id, x, y, w, h);
+      } else if (drag.kind === 'resize-multi') {
+        const dx = worldX - drag.startWorldX;
+        const dy = worldY - drag.startWorldY;
+        const nextBox = computeResizedBox(
+          drag.origBox,
+          drag.handle,
+          dx,
+          dy,
+          e.shiftKey,
+          e.altKey
+        );
+        const sx = nextBox.w / Math.max(1, drag.origBox.w);
+        const sy = nextBox.h / Math.max(1, drag.origBox.h);
+        for (const item of drag.items) {
+          resizeObject(
+            item.id,
+            nextBox.x + (item.x - drag.origBox.x) * sx,
+            nextBox.y + (item.y - drag.origBox.y) * sy,
+            Math.max(MIN_SIZE, item.w * sx),
+            Math.max(MIN_SIZE, item.h * sy)
+          );
+        }
+      } else if (drag.kind === 'rotate') {
+        updateObject(drag.id, { rotation: drag.pendingDeg });
       } else if (drag.kind === 'arrow-handle') {
         const targetId = ctx.scene.hitTestShapeForSnap(worldX, worldY, drag.id) ?? undefined;
         if (drag.endpoint === 'arrow-start') {

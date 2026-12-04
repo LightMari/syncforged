@@ -39,13 +39,26 @@ export function createNoteTextEditor(
     const snap = readObjectSnapshot(map);
     const cam = canvasApp.getCamera();
     const screenPos = canvasApp.worldToScreen(snap.x, snap.y);
-    const ink = getContrastInk(snap.color) === 0x111318 ? '#111318' : '#f8fafc';
+    const isTextObj = snap.type === 'text';
+    const fillHex = snap.hasExplicitFill ? snap.fill : snap.color;
+    const ink = isTextObj
+      ? fillHex === 'none'
+        ? '#f8fafc'
+        : fillHex
+      : getContrastInk(fillHex === 'none' ? '#FFD34A' : fillHex) === 0x111318
+        ? '#111318'
+        : '#f8fafc';
 
     textarea.style.left = `${screenPos.x}px`;
     textarea.style.top = `${screenPos.y}px`;
     textarea.style.width = `${Math.max(40, snap.w)}px`;
-    textarea.style.height = `${Math.max(40, snap.h)}px`;
-    textarea.style.transform = `scale(${cam.zoom})`;
+    textarea.style.height = `${Math.max(28, snap.h)}px`;
+    textarea.style.padding = isTextObj ? '4px' : '18px 14px 14px';
+    textarea.style.fontSize = `${snap.fontSize}px`;
+    textarea.style.lineHeight = `${Math.round(snap.fontSize * (isTextObj ? 1.35 : 1.4))}px`;
+    textarea.style.fontWeight = snap.fontWeight;
+    textarea.style.textAlign = snap.textAlign;
+    textarea.style.transform = `scale(${cam.zoom}) rotate(${snap.rotation}deg)`;
     textarea.style.color = ink;
     textarea.style.background = 'transparent';
   }
