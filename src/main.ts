@@ -14,6 +14,7 @@ import { createUserList } from './ui/user-list.ts';
 import { createRoomModal, type RoomModalHandle } from './ui/room-modal.ts';
 import { createPropertiesPanel } from './ui/properties-panel.ts';
 import { createLayersPanel } from './ui/layers-panel.ts';
+import { createAdhocPanel, type AdhocPanelHandle } from './ui/adhocPanel.ts';
 import { createSyncProvider, type SyncController } from './sync/provider.ts';
 import { createAdhocProvider, type AdhocProvider } from './sync/adhocProvider.ts';
 import { startBroadcastAdhoc } from './sync/transport/broadcast.ts';
@@ -92,6 +93,16 @@ async function bootstrap(): Promise<void> {
   const roomModal = createRoomModal(document.body, roomId, sync.wsUrl);
   statusBar.onRoomClick(() => roomModal.open());
 
+  const adhocPanel = createAdhocPanel(
+    document.body,
+    roomId,
+    sync,
+    adhoc,
+    awareness,
+    () => userController.getName()
+  );
+  statusBar.onAdhocClick(() => adhocPanel.toggle());
+
   createUserList(document.body, statusBar.getRightGroupElement(), awareness, {
     roomId,
     onCopyInvite: (btn) => roomModal.copyInviteLink(btn),
@@ -117,6 +128,7 @@ async function bootstrap(): Promise<void> {
       noteEditor: typeof noteEditor;
       statusBar: typeof statusBar;
       roomModal: RoomModalHandle;
+      adhocPanel: AdhocPanelHandle;
       proofPanel: ProofPanelHandle;
       userController: typeof userController;
     };
@@ -136,6 +148,7 @@ async function bootstrap(): Promise<void> {
     noteEditor,
     statusBar,
     roomModal,
+    adhocPanel,
     proofPanel,
     userController,
   };

@@ -1,11 +1,11 @@
 # STATUS (agents update this after every task)
 
 ## RESUME POINT
-- **Last finished task:** H3 — Implemented Mode B `npm run host` (`server/host.ts` + shared `server/ws-core.ts`), serving `dist/` statically + WebSocket sync on port `4173` and exposing `/api/info` with detected LAN IPs (`172.16.130.51`).
-- **Task in progress:** H4 — Ad Hoc Panel UI (`src/ui/adhocPanel.ts`: Host / Join / Same-device tabs, QR code + LAN URL, peer list, PSP-style "Ad Hoc Mode" badge, clear network error messages, auto-connect when opened from `npm run host`).
-- **Files touched in Ad Hoc Mode:** `package.json`, `package-lock.json`, `server/ws-core.ts`, `server/index.ts`, `server/host.ts`, `src/sync/transport/types.ts`, `src/sync/transport/websocket.ts`, `src/sync/transport/broadcast.ts`, `src/sync/adhocProvider.ts`, `src/ui/status-bar.ts`, `src/style.css`, `src/main.ts`, `STATUS.md`.
+- **Last finished task:** H4 — Added `src/ui/adhocPanel.ts` (Host LAN QR code `132×132` + LAN URL + `/api/info` auto-connect, Join LAN form, Same-Device tab, P2P QR slot, peer list, PSP badge) and verified Mode B end-to-end across Chrome contexts (`9823d43d` hash match, per-user undo `4369db8d`, and `Cloud + Ad Hoc (1)` bridge to Cloud `:1234` -> `:5173`).
+- **Task in progress:** H5 — Mode C WebRTC DataChannel (`src/sync/transport/webrtc.ts`) with `iceServers: []`, manual QR / copy-paste Offer & Answer SDP exchange, zero STUN/TURN.
+- **Files touched in Ad Hoc Mode:** `package.json`, `package-lock.json`, `server/ws-core.ts`, `server/index.ts`, `server/host.ts`, `src/sync/transport/types.ts`, `src/sync/transport/websocket.ts`, `src/sync/transport/broadcast.ts`, `src/sync/adhocProvider.ts`, `src/ui/status-bar.ts`, `src/ui/adhocPanel.ts`, `src/style.css`, `src/main.ts`, `STATUS.md`.
 - **Known bugs:** None observed.
-- **Next 3 tasks:** H4 (`src/ui/adhocPanel.ts`), H5 (Mode C `src/sync/transport/webrtc.ts`), H6 (Vitest Ad Hoc suite + `ADHOC_MODE.md` checklist + `README.md`).
+- **Next 3 tasks:** H5 (Mode C `src/sync/transport/webrtc.ts`), H6 (Vitest Ad Hoc suite + `ADHOC_MODE.md` checklist + `README.md`), final cleanups & verification.
 
 ## Task Table
 
