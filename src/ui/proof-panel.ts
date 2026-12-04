@@ -5,6 +5,7 @@ import { doc, localOrigin, objects, order, type YObjectMap } from '../doc/schema
 import type { CanvasApp } from '../render/app.ts';
 import type { SceneController } from '../render/scene.ts';
 import type { SyncController } from '../sync/provider.ts';
+import { qs, qsButton } from './dom.ts';
 import { ICONS } from './icons.ts';
 
 export interface ProofPanelHandle {
@@ -13,16 +14,51 @@ export interface ProofPanelHandle {
   destroy(): void;
 }
 
+export interface ProofPanelDeps {
+  host: HTMLElement;
+  rightBarEl: HTMLElement;
+  canvasApp: CanvasApp;
+  scene: SceneController;
+  sync: SyncController;
+  getUserName: () => string;
+}
+
 const SPAWN_COLORS = ['#FEF3C7', '#DBEAFE', '#DCFCE7', '#FCE7F3', '#EDE9FE'] as const;
 
-export function createProofPanel(
-  host: HTMLElement,
-  rightBarEl: HTMLElement,
-  canvasApp: CanvasApp,
-  scene: SceneController,
-  sync: SyncController,
-  getUserName: () => string
-): ProofPanelHandle {
+function spawnBenchObjects(count: number, canvasApp: CanvasApp, author: string): void {
+  const cols = Math.ceil(Math.sqrt(count));
+  const camCenter = canvasApp.screenToWorld(
+    canvasApp.app.screen.width * 0.5,
+    canvasApp.app.screen.height * 0.5
+  );
+  const originX = camCenter.x - (cols * 210) / 2;
+  const originY = camCenter.y - (Math.ceil(count / cols) * 165) / 2;
+
+  doc.transact(() => {
+    const ids: string[] = [];
+    for (let i = 0; i < count; i++) {
+      const id = createObjectId();
+      const kind = i % 3;
+      const type = kind === 0 ? 'note' : kind === 1 ? 'rect' : 'ellipse';
+      const map: YObjectMap = new Y.Map<unknown>();
+      map.set('id', id);
+      map.set('type', type);
+      map.set('x', originX + (i % cols) * 210);
+      map.set('y', originY + Math.floor(i / cols) * 165);
+      map.set('w', 180);
+      map.set('h', 130);
+      map.set('rotation', 0);
+      map.set('color', SPAWN_COLORS[i % SPAWN_COLORS.length] ?? '#FEF3C7');
+      map.set('createdBy', author);
+      if (type === 'note') map.set('text', new Y.Text(`Item #${i + 1}`));
+      objects.set(id, map);
+      ids.push(id);
+    }
+    order.push(ids);
+  }, localOrigin);
+}
+
+function buildProofDom(host: HTMLElement, rightBarEl: HTMLElement) {
   const toggleBtn = document.createElement('button');
   toggleBtn.type = 'button';
   toggleBtn.className = 'sf-hash-chip';
@@ -33,6 +69,7 @@ export function createProofPanel(
 
   const panel = document.createElement('aside');
   panel.className = 'sf-proof-panel';
+  panel.setAttribute('aria-label', 'Proof and performance metrics');
   panel.style.display = 'none';
   panel.innerHTML = `
     <div class="sf-proof-head">
@@ -52,133 +89,95 @@ export function createProofPanel(
     </div>
   `;
   host.appendChild(panel);
+  return {
+    toggleBtn,
+    panel,
+    hashCodeEl: qs(toggleBtn, '[data-role="hash-code"]'),
+    pHashEl: qs(panel, '[data-role="p-hash"]'),
+    pCountEl: qs(panel, '[data-role="p-count"]'),
+    pFpsEl: qs(panel, '[data-role="p-fps"]'),
+    pStatusEl: qs(panel, '[data-role="p-status"]'),
+    pPendingEl: qs(panel, '[data-role="p-pending"]'),
+    closeBtn: qsButton(panel, '[data-action="close"]'),
+  };
+}
 
-  const hashCodeEl = toggleBtn.querySelector<HTMLElement>('[data-role="hash-code"]')!;
-  const pHashEl = panel.querySelector<HTMLElement>('[data-role="p-hash"]')!;
-  const pCountEl = panel.querySelector<HTMLElement>('[data-role="p-count"]')!;
-  const pFpsEl = panel.querySelector<HTMLElement>('[data-role="p-fps"]')!;
-  const pStatusEl = panel.querySelector<HTMLElement>('[data-role="p-status"]')!;
-  const pPendingEl = panel.querySelector<HTMLElement>('[data-role="p-pending"]')!;
-  const closeBtn = panel.querySelector<HTMLButtonElement>('[data-action="close"]')!;
+function wireProofActions(
+  dom: ReturnType<typeof buildProofDom>,
+  onOpen: () => void,
+  onSpawn: (count: number) => void
+): void {
+  dom.toggleBtn.addEventListener('click', () => {
+    const open = dom.panel.style.display === 'none';
+    dom.panel.style.display = open ? 'block' : 'none';
+    dom.toggleBtn.classList.toggle('is-open', open);
+    if (open) onOpen();
+  });
+  dom.closeBtn.addEventListener('click', () => {
+    dom.panel.style.display = 'none';
+    dom.toggleBtn.classList.remove('is-open');
+  });
+  for (const btn of dom.panel.querySelectorAll<HTMLButtonElement>('[data-spawn]')) {
+    btn.addEventListener('click', () => {
+      const n = Number.parseInt(btn.dataset.spawn ?? '100', 10);
+      if (Number.isFinite(n) && n > 0) onSpawn(n);
+    });
+  }
+}
 
+export function createProofPanel(deps: ProofPanelDeps): ProofPanelHandle {
+  const { host, rightBarEl, canvasApp, scene, sync, getUserName } = deps;
+  const dom = buildProofDom(host, rightBarEl);
   let currentHash = computeDocHash(doc);
   let hashDirty = true;
   let lastHashUpdateAt = 0;
 
-  function refreshHashAndCounts(force = false): void {
+  const refreshHashAndCounts = (force = false): void => {
     const now = performance.now();
-    if (!force && !hashDirty) return;
-    if (!force && now - lastHashUpdateAt < 120) return;
-
+    if (!force && (!hashDirty || now - lastHashUpdateAt < 120)) return;
     hashDirty = false;
     lastHashUpdateAt = now;
     currentHash = computeDocHash(doc);
-    hashCodeEl.textContent = currentHash;
-    pHashEl.textContent = computeDocHashFull(doc);
+    dom.hashCodeEl.textContent = currentHash;
+    dom.pHashEl.textContent = computeDocHashFull(doc);
     const cull = scene.getCullingStats();
-    pCountEl.textContent = `${objects.size} (${cull.visible} visible)`;
-  }
+    dom.pCountEl.textContent = `${objects.size} (${cull.visible} visible)`;
+  };
 
-  function onDocUpdate(): void {
+  const onDocUpdate = (): void => {
     hashDirty = true;
-  }
-
+  };
   doc.on('update', onDocUpdate);
-
   const unsubSync = sync.onStatusChange((status, pending) => {
-    pStatusEl.textContent = status;
-    pPendingEl.textContent = pending === 1 ? '1 edit' : `${pending} edits`;
-    pPendingEl.classList.toggle('has-pending', pending > 0);
+    dom.pStatusEl.textContent = status;
+    dom.pPendingEl.textContent = pending === 1 ? '1 edit' : `${pending} edits`;
+    dom.pPendingEl.classList.toggle('has-pending', pending > 0);
   });
-
-  // Update FPS & throttled hash once every ~350ms
   const fpsTimer = window.setInterval(() => {
     refreshHashAndCounts(false);
-    pFpsEl.textContent = `${Math.round(canvasApp.app.ticker.FPS)}`;
+    dom.pFpsEl.textContent = `${Math.round(canvasApp.app.ticker.FPS)}`;
     const cull = scene.getCullingStats();
-    pCountEl.textContent = `${objects.size} (${cull.visible} visible)`;
+    dom.pCountEl.textContent = `${objects.size} (${cull.visible} visible)`;
   }, 350);
 
-  function spawnObjects(count: number): void {
-    const author = getUserName();
-    const cols = Math.ceil(Math.sqrt(count));
-    const camCenter = canvasApp.screenToWorld(
-      canvasApp.app.screen.width * 0.5,
-      canvasApp.app.screen.height * 0.5
-    );
-    const originX = camCenter.x - (cols * 210) / 2;
-    const originY = camCenter.y - (Math.ceil(count / cols) * 165) / 2;
-
-    doc.transact(() => {
-      const ids: string[] = [];
-      for (let i = 0; i < count; i++) {
-        const id = createObjectId();
-        const col = i % cols;
-        const row = Math.floor(i / cols);
-        const x = originX + col * 210;
-        const y = originY + row * 165;
-        const kind = i % 3;
-        const type = kind === 0 ? 'note' : kind === 1 ? 'rect' : 'ellipse';
-
-        const map: YObjectMap = new Y.Map<unknown>();
-        map.set('id', id);
-        map.set('type', type);
-        map.set('x', x);
-        map.set('y', y);
-        map.set('w', 180);
-        map.set('h', 130);
-        map.set('rotation', 0);
-        map.set('color', SPAWN_COLORS[i % SPAWN_COLORS.length]);
-        map.set('createdBy', author);
-        if (type === 'note') {
-          map.set('text', new Y.Text(`Item #${i + 1}`));
-        }
-        objects.set(id, map);
-        ids.push(id);
-      }
-      order.push(ids);
-    }, localOrigin);
-
+  const spawnObjects = (count: number): void => {
+    spawnBenchObjects(count, canvasApp, getUserName());
     scene.syncNow();
     hashDirty = true;
     refreshHashAndCounts(true);
-  }
-
-  toggleBtn.addEventListener('click', () => {
-    const open = panel.style.display === 'none';
-    panel.style.display = open ? 'block' : 'none';
-    toggleBtn.classList.toggle('is-open', open);
-    if (open) refreshHashAndCounts(true);
-  });
-
-  closeBtn.addEventListener('click', () => {
-    panel.style.display = 'none';
-    toggleBtn.classList.remove('is-open');
-  });
-
-  for (const btn of panel.querySelectorAll<HTMLButtonElement>('[data-spawn]')) {
-    btn.addEventListener('click', () => {
-      const n = Number.parseInt(btn.dataset.spawn ?? '100', 10);
-      if (Number.isFinite(n) && n > 0) {
-        spawnObjects(n);
-      }
-    });
-  }
+  };
+  wireProofActions(dom, () => refreshHashAndCounts(true), spawnObjects);
 
   refreshHashAndCounts(true);
-
   return {
-    getHash: () => {
-      refreshHashAndCounts(true);
-      return currentHash;
-    },
+    getHash: () => (refreshHashAndCounts(true), currentHash),
     spawnObjects,
-    destroy() {
+    destroy: () => {
       window.clearInterval(fpsTimer);
       doc.off('update', onDocUpdate);
       unsubSync();
-      toggleBtn.remove();
-      panel.remove();
+      dom.toggleBtn.remove();
+      dom.panel.remove();
     },
   };
 }

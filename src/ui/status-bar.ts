@@ -1,11 +1,12 @@
 import type { CanvasApp } from '../render/app.ts';
 import type { SceneController } from '../render/scene.ts';
+import { qs, qsButton } from './dom.ts';
 import { ICONS } from './icons.ts';
 import type { UserNameController } from './name-prompt.ts';
 
 export type ConnectionStatus = 'online' | 'offline' | 'syncing' | 'local';
 
-export interface AdhocChipInfo {
+interface AdhocChipInfo {
   active: boolean;
   peerCount: number;
   label?: string;
@@ -25,33 +26,21 @@ export interface StatusBarHandle {
   destroy(): void;
 }
 
-export function createStatusBar(
-  host: HTMLElement,
-  canvasApp: CanvasApp,
-  scene: SceneController,
-  userController: UserNameController
-): StatusBarHandle {
-  const params = new URLSearchParams(window.location.search);
-  const roomId = params.get('room')?.trim() ?? '';
-
+function buildStatusBarDom(host: HTMLElement, roomId: string) {
   const bar = document.createElement('header');
   bar.className = 'sf-topbar';
 
   const leftGroup = document.createElement('div');
   leftGroup.className = 'sf-pill sf-topbar-left';
   leftGroup.innerHTML = `
-    <span class="sf-brand">
-      <span class="sf-brand-dot"></span>
-      SyncForge
-    </span>
+    <span class="sf-brand"><span class="sf-brand-dot"></span>SyncForge</span>
     <span class="sf-sep"></span>
     <button type="button" class="sf-room-chip" data-role="room-btn" title="Join, browse, or share rooms">
       Room: <strong data-role="room-name"></strong>
       <span class="sf-room-caret">${ICONS.chevronDown(14)}</span>
     </button>
     <button type="button" class="sf-create-room-btn${roomId ? '' : ' is-prominent'}" data-role="create-room-btn" title="Create a new shared room">
-      ${ICONS.plus()}
-      <span>Create room</span>
+      ${ICONS.plus()}<span>Create room</span>
     </button>
     <span class="sf-sep"></span>
     <span class="sf-count-chip" data-role="count">0 items</span>
@@ -64,197 +53,204 @@ export function createStatusBar(
   rightGroup.className = 'sf-pill sf-topbar-right';
   rightGroup.innerHTML = `
     <button type="button" class="sf-user-chip" data-role="user" title="Change display name">
-      <span class="sf-user-icon">${ICONS.user()}</span>
-      <span data-role="username"></span>
+      <span class="sf-user-icon">${ICONS.user()}</span><span data-role="username"></span>
     </button>
     <span class="sf-status-chip is-local" data-role="status">
-      <span class="sf-status-dot"></span>
-      <span data-role="status-label">Local</span>
+      <span class="sf-status-dot"></span><span data-role="status-label">Local</span>
     </span>
-    <button type="button" class="sf-adhoc-btn" data-role="adhoc-toggle" title="PSP-style Ad Hoc offline collaboration (Same-device, LAN Host, or WebRTC P2P)">
-      Ad Hoc
-    </button>
-    <button type="button" class="sf-offline-btn" data-role="offline-toggle" title="Disconnect/reconnect Cloud WebSocket sync while keeping local edits">
-      Go offline
-    </button>
+    <button type="button" class="sf-adhoc-btn" data-role="adhoc-toggle" title="PSP-style Ad Hoc offline collaboration">Ad Hoc</button>
+    <button type="button" class="sf-offline-btn" data-role="offline-toggle" title="Disconnect/reconnect Cloud WebSocket sync">Go offline</button>
   `;
 
-  bar.appendChild(leftGroup);
-  bar.appendChild(rightGroup);
+  bar.append(leftGroup, rightGroup);
   host.appendChild(bar);
+  return {
+    bar,
+    rightGroup,
+    roomBtn: qsButton(leftGroup, '[data-role="room-btn"]'),
+    createRoomBtn: qsButton(leftGroup, '[data-role="create-room-btn"]'),
+    roomNameEl: qs(leftGroup, '[data-role="room-name"]'),
+    countEl: qs(leftGroup, '[data-role="count"]'),
+    gridBtn: qsButton(leftGroup, '[data-role="grid-toggle"]'),
+    zoomBtn: qsButton(leftGroup, '[data-role="zoom"]'),
+    userBtn: qsButton(rightGroup, '[data-role="user"]'),
+    usernameEl: qs(rightGroup, '[data-role="username"]'),
+    statusChip: qs(rightGroup, '[data-role="status"]'),
+    statusLabel: qs(rightGroup, '[data-role="status-label"]'),
+    adhocBtn: qsButton(rightGroup, '[data-role="adhoc-toggle"]'),
+    offlineBtn: qsButton(rightGroup, '[data-role="offline-toggle"]'),
+  };
+}
 
-  const roomBtn = leftGroup.querySelector<HTMLButtonElement>('[data-role="room-btn"]')!;
-  const createRoomBtn = leftGroup.querySelector<HTMLButtonElement>('[data-role="create-room-btn"]')!;
-  const roomNameEl = leftGroup.querySelector<HTMLElement>('[data-role="room-name"]')!;
-  const countEl = leftGroup.querySelector<HTMLElement>('[data-role="count"]')!;
-  const gridBtn = leftGroup.querySelector<HTMLButtonElement>('[data-role="grid-toggle"]')!;
-  const zoomBtn = leftGroup.querySelector<HTMLButtonElement>('[data-role="zoom"]')!;
-  const userBtn = rightGroup.querySelector<HTMLButtonElement>('[data-role="user"]')!;
-  const usernameEl = rightGroup.querySelector<HTMLElement>('[data-role="username"]')!;
-  const statusChip = rightGroup.querySelector<HTMLElement>('[data-role="status"]')!;
-  const statusLabel = rightGroup.querySelector<HTMLElement>('[data-role="status-label"]')!;
-  const adhocBtn = rightGroup.querySelector<HTMLButtonElement>('[data-role="adhoc-toggle"]')!;
-  const offlineBtn = rightGroup.querySelector<HTMLButtonElement>('[data-role="offline-toggle"]')!;
+function renderConnectionBadge(
+  statusChip: HTMLElement,
+  statusLabel: HTMLElement,
+  adhocBtn: HTMLButtonElement,
+  state: { lastCloudStatus: ConnectionStatus; adhocInfo: AdhocChipInfo }
+): void {
+  const { lastCloudStatus, adhocInfo } = state;
+  statusChip.classList.remove('is-online', 'is-offline', 'is-syncing', 'is-local', 'is-adhoc');
+  adhocBtn.classList.toggle('is-active', adhocInfo.active);
+  adhocBtn.classList.toggle('has-peers', adhocInfo.peerCount > 0);
+  const peerWord = adhocInfo.peerCount === 1 ? 'peer' : 'peers';
 
-  let isOffline = false;
-  let managedBySync = false;
-  let lastCloudStatus: ConnectionStatus = 'local';
-  let adhocInfo: AdhocChipInfo = { active: false, peerCount: 0 };
-  const offlineListeners = new Set<(wantOffline: boolean) => void>();
-  const roomClickListeners = new Set<() => void>();
-  const createRoomClickListeners = new Set<() => void>();
-  const adhocClickListeners = new Set<() => void>();
-
-  roomNameEl.textContent = roomId || 'Empty';
-  if (!roomId) {
-    offlineBtn.style.display = 'none';
-  }
-
-  function updateCount(): void {
-    const n = scene.getObjectCount();
-    countEl.textContent = `${n} ${n === 1 ? 'item' : 'items'}`;
-  }
-
-  function updateZoom(): void {
-    const pct = Math.round(canvasApp.getCamera().zoom * 100);
-    zoomBtn.textContent = `${pct}%`;
-  }
-
-  function updateUser(name: string): void {
-    usernameEl.textContent = name;
-  }
-
-  function renderStatusChip(): void {
-    statusChip.classList.remove('is-online', 'is-offline', 'is-syncing', 'is-local', 'is-adhoc');
-    adhocBtn.classList.toggle('is-active', adhocInfo.active);
-    adhocBtn.classList.toggle('has-peers', adhocInfo.peerCount > 0);
-
-    const peerWord = adhocInfo.peerCount === 1 ? 'peer' : 'peers';
-
-    if (lastCloudStatus === 'online' && adhocInfo.active && adhocInfo.peerCount > 0) {
-      statusChip.classList.add('is-online');
-      statusLabel.textContent = `Online + Ad Hoc · ${adhocInfo.peerCount}`;
-      return;
-    }
-
-    if (lastCloudStatus === 'online') {
-      statusChip.classList.add('is-online');
-      statusLabel.textContent = 'Online';
-      return;
-    }
-
-    if (adhocInfo.active) {
-      statusChip.classList.add('is-adhoc');
-      statusLabel.textContent =
-        adhocInfo.peerCount > 0
-          ? `Ad Hoc · ${adhocInfo.peerCount} ${peerWord}`
-          : 'Ad Hoc · waiting';
-      return;
-    }
-
+  if (lastCloudStatus === 'online' && adhocInfo.active && adhocInfo.peerCount > 0) {
+    statusChip.classList.add('is-online');
+    statusLabel.textContent = `Online + Ad Hoc · ${adhocInfo.peerCount}`;
+  } else if (lastCloudStatus === 'online') {
+    statusChip.classList.add('is-online');
+    statusLabel.textContent = 'Online';
+  } else if (adhocInfo.active) {
+    statusChip.classList.add('is-adhoc');
+    statusLabel.textContent =
+      adhocInfo.peerCount > 0 ? `Ad Hoc · ${adhocInfo.peerCount} ${peerWord}` : 'Ad Hoc · waiting';
+  } else {
     statusChip.classList.add(`is-${lastCloudStatus}`);
-    if (lastCloudStatus === 'offline') statusLabel.textContent = 'Offline';
-    else if (lastCloudStatus === 'syncing') statusLabel.textContent = 'Syncing';
-    else statusLabel.textContent = 'Local';
+    statusLabel.textContent =
+      lastCloudStatus === 'offline'
+        ? 'Offline'
+        : lastCloudStatus === 'syncing'
+          ? 'Syncing'
+          : 'Local';
   }
+}
 
-  function setConnectionStatus(status: ConnectionStatus): void {
-    lastCloudStatus = status;
-    renderStatusChip();
-  }
+function createListeners() {
+  return {
+    offline: new Set<(wantOffline: boolean) => void>(),
+    roomClick: new Set<() => void>(),
+    createRoom: new Set<() => void>(),
+    adhocClick: new Set<() => void>(),
+  };
+}
 
-  function setAdhocInfo(info: AdhocChipInfo): void {
-    adhocInfo = info;
-    renderStatusChip();
-  }
+interface WireControlsOpts {
+  dom: ReturnType<typeof buildStatusBarDom>;
+  canvasApp: CanvasApp;
+  userController: UserNameController;
+  listeners: ReturnType<typeof createListeners>;
+  onToggleOfflineClick: () => void;
+}
 
-  function setOfflineMode(offline: boolean): void {
-    isOffline = offline;
-    offlineBtn.textContent = offline ? 'Go online' : 'Go offline';
-    offlineBtn.classList.toggle('is-offline', offline);
-  }
+function wireStatusBarControls(opts: WireControlsOpts): void {
+  const { dom, canvasApp, userController, listeners, onToggleOfflineClick } = opts;
+  dom.roomBtn.addEventListener('click', () => listeners.roomClick.forEach((l) => l()));
+  dom.createRoomBtn.addEventListener('click', () => listeners.createRoom.forEach((l) => l()));
+  dom.adhocBtn.addEventListener('click', () => listeners.adhocClick.forEach((l) => l()));
+  dom.gridBtn.classList.toggle('is-active', canvasApp.isGridVisible());
+  dom.gridBtn.addEventListener('click', () =>
+    dom.gridBtn.classList.toggle('is-active', canvasApp.toggleGrid())
+  );
+  dom.zoomBtn.addEventListener('click', () => canvasApp.resetCamera());
+  dom.userBtn.addEventListener('click', () => userController.prompt(true));
+  dom.offlineBtn.addEventListener('click', onToggleOfflineClick);
+}
 
-  roomBtn.addEventListener('click', () => {
-    for (const listener of roomClickListeners) {
-      listener();
-    }
-  });
+interface StatusState {
+  isOffline: boolean;
+  managedBySync: boolean;
+  lastCloudStatus: ConnectionStatus;
+  adhocInfo: AdhocChipInfo;
+}
 
-  createRoomBtn.addEventListener('click', () => {
-    for (const listener of createRoomClickListeners) {
-      listener();
-    }
-  });
+function buildStatusHandle(opts: {
+  dom: ReturnType<typeof buildStatusBarDom>;
+  roomId: string;
+  state: StatusState;
+  listeners: ReturnType<typeof createListeners>;
+  setOfflineMode: (offline: boolean) => void;
+  destroy: () => void;
+}): StatusBarHandle {
+  const { dom, roomId, state, listeners, setOfflineMode, destroy } = opts;
+  const renderChip = (): void =>
+    renderConnectionBadge(dom.statusChip, dom.statusLabel, dom.adhocBtn, state);
+  return {
+    setConnectionStatus: (s) => ((state.lastCloudStatus = s), renderChip()),
+    setAdhocInfo: (info) => ((state.adhocInfo = info), renderChip()),
+    setOfflineMode,
+    setManagedBySync: (m) => {
+      state.managedBySync = m;
+    },
+    onToggleOffline: (l) => (listeners.offline.add(l), () => listeners.offline.delete(l)),
+    onRoomClick: (l) => (listeners.roomClick.add(l), () => listeners.roomClick.delete(l)),
+    onCreateRoomClick: (l) => (listeners.createRoom.add(l), () => listeners.createRoom.delete(l)),
+    onAdhocClick: (l) => (listeners.adhocClick.add(l), () => listeners.adhocClick.delete(l)),
+    getRoomId: () => roomId,
+    getRightGroupElement: () => dom.rightGroup,
+    destroy,
+  };
+}
 
-  gridBtn.classList.toggle('is-active', canvasApp.isGridVisible());
-  gridBtn.addEventListener('click', () => {
-    const on = canvasApp.toggleGrid();
-    gridBtn.classList.toggle('is-active', on);
-  });
-
-  zoomBtn.addEventListener('click', () => {
-    canvasApp.resetCamera();
-  });
-
-  userBtn.addEventListener('click', () => {
-    userController.prompt(true);
-  });
-
-  adhocBtn.addEventListener('click', () => {
-    for (const listener of adhocClickListeners) {
-      listener();
-    }
-  });
-
-  offlineBtn.addEventListener('click', () => {
-    const nextOffline = !isOffline;
-    setOfflineMode(nextOffline);
-    if (!managedBySync) {
-      setConnectionStatus(nextOffline ? 'offline' : 'local');
-    }
-    for (const listener of offlineListeners) {
-      listener(nextOffline);
-    }
-  });
-
+function bindLiveMetrics(
+  dom: ReturnType<typeof buildStatusBarDom>,
+  canvasApp: CanvasApp,
+  scene: SceneController,
+  userController: UserNameController
+): Array<() => void> {
+  const updateCount = (): void => {
+    const n = scene.getObjectCount();
+    dom.countEl.textContent = `${n} ${n === 1 ? 'item' : 'items'}`;
+  };
+  const updateZoom = (): void => {
+    dom.zoomBtn.textContent = `${Math.round(canvasApp.getCamera().zoom * 100)}%`;
+  };
   updateCount();
   updateZoom();
-  updateUser(userController.getName());
+  dom.usernameEl.textContent = userController.getName();
+  return [
+    scene.onAfterSync(updateCount),
+    canvasApp.onCameraChange(updateZoom),
+    userController.onChange((name) => {
+      dom.usernameEl.textContent = name;
+    }),
+  ];
+}
 
-  const unsubScene = scene.onAfterSync(updateCount);
-  const unsubCam = canvasApp.onCameraChange(updateZoom);
-  const unsubUser = userController.onChange(updateUser);
-
-  return {
-    setConnectionStatus,
-    setAdhocInfo,
-    setOfflineMode,
-    setManagedBySync(managed: boolean) {
-      managedBySync = managed;
-    },
-    onToggleOffline(listener) {
-      offlineListeners.add(listener);
-      return () => offlineListeners.delete(listener);
-    },
-    onRoomClick(listener) {
-      roomClickListeners.add(listener);
-      return () => roomClickListeners.delete(listener);
-    },
-    onCreateRoomClick(listener) {
-      createRoomClickListeners.add(listener);
-      return () => createRoomClickListeners.delete(listener);
-    },
-    onAdhocClick(listener) {
-      adhocClickListeners.add(listener);
-      return () => adhocClickListeners.delete(listener);
-    },
-    getRoomId: () => roomId,
-    getRightGroupElement: () => rightGroup,
-    destroy() {
-      unsubScene();
-      unsubCam();
-      unsubUser();
-      bar.remove();
-    },
+export function createStatusBar(
+  host: HTMLElement,
+  canvasApp: CanvasApp,
+  scene: SceneController,
+  userController: UserNameController
+): StatusBarHandle {
+  const roomId = new URLSearchParams(window.location.search).get('room')?.trim() ?? '';
+  const dom = buildStatusBarDom(host, roomId);
+  const state: StatusState = {
+    isOffline: false,
+    managedBySync: false,
+    lastCloudStatus: 'local',
+    adhocInfo: { active: false, peerCount: 0 },
   };
+  const listeners = createListeners();
+
+  dom.roomNameEl.textContent = roomId || 'Empty';
+  if (!roomId) dom.offlineBtn.style.display = 'none';
+  const setOfflineMode = (offline: boolean): void => {
+    state.isOffline = offline;
+    dom.offlineBtn.textContent = offline ? 'Go online' : 'Go offline';
+    dom.offlineBtn.classList.toggle('is-offline', offline);
+  };
+  wireStatusBarControls({
+    dom,
+    canvasApp,
+    userController,
+    listeners,
+    onToggleOfflineClick: () => {
+      setOfflineMode(!state.isOffline);
+      if (!state.managedBySync) {
+        state.lastCloudStatus = state.isOffline ? 'offline' : 'local';
+        renderConnectionBadge(dom.statusChip, dom.statusLabel, dom.adhocBtn, state);
+      }
+      listeners.offline.forEach((l) => l(state.isOffline));
+    },
+  });
+
+  const unsubs = bindLiveMetrics(dom, canvasApp, scene, userController);
+  return buildStatusHandle({
+    dom,
+    roomId,
+    state,
+    listeners,
+    setOfflineMode,
+    destroy: () => (unsubs.forEach((u) => u()), dom.bar.remove()),
+  });
 }

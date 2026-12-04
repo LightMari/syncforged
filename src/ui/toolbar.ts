@@ -28,12 +28,41 @@ export interface ToolbarHandle {
   destroy(): void;
 }
 
+function buildUndoControls(dock: HTMLElement, undo: UndoController): () => void {
+  const divider = document.createElement('div');
+  divider.className = 'sf-dock-divider';
+  const undoGroup = document.createElement('div');
+  undoGroup.className = 'sf-undo-group';
+
+  const mkBtn = (action: 'undo' | 'redo', label: string, title: string, icon: string) => {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'sf-icon-btn';
+    btn.dataset.action = action;
+    btn.title = title;
+    btn.setAttribute('aria-label', label);
+    btn.innerHTML = icon;
+    btn.addEventListener('click', () => (action === 'undo' ? undo.undo() : undo.redo()));
+    return btn;
+  };
+
+  const undoBtn = mkBtn('undo', 'Undo', 'Undo my last edit (Ctrl/Cmd+Z)', ICONS.undo());
+  const redoBtn = mkBtn('redo', 'Redo', 'Redo my last edit (Ctrl/Cmd+Shift+Z)', ICONS.redo());
+  undoGroup.append(undoBtn, redoBtn);
+  dock.append(divider, undoGroup);
+
+  return undo.onStackChange(() => {
+    undoBtn.disabled = !undo.canUndo();
+    redoBtn.disabled = !undo.canRedo();
+  });
+}
+
 export function createToolbar(
   host: HTMLElement,
   toolManager: ToolManager,
   undo?: UndoController
 ): ToolbarHandle {
-  const dock = document.createElement('div');
+  const dock = document.createElement('nav');
   dock.className = 'sf-dock';
   dock.setAttribute('role', 'toolbar');
   dock.setAttribute('aria-label', 'Canvas tools');
@@ -43,7 +72,6 @@ export function createToolbar(
   dock.appendChild(toolGroup);
 
   const buttons = new Map<ToolId, HTMLButtonElement>();
-
   for (const def of TOOLS) {
     const btn = document.createElement('button');
     btn.type = 'button';
@@ -52,66 +80,26 @@ export function createToolbar(
     btn.title = `${def.label} (${def.shortcut})`;
     btn.setAttribute('aria-label', `${def.label} (${def.shortcut})`);
     btn.innerHTML = `<span class="sf-tool-icon">${def.svg()}</span><span class="sf-tool-label">${def.label}</span><kbd class="sf-kbd">${def.shortcut}</kbd>`;
-    btn.addEventListener('click', () => {
-      toolManager.setActiveTool(def.id);
-    });
+    btn.addEventListener('click', () => toolManager.setActiveTool(def.id));
     toolGroup.appendChild(btn);
     buttons.set(def.id, btn);
   }
 
-  function syncActive(active: ToolId): void {
+  const syncActive = (active: ToolId): void => {
     for (const [id, btn] of buttons.entries()) {
       const isActive = id === active;
       btn.classList.toggle('is-active', isActive);
       btn.setAttribute('aria-pressed', isActive ? 'true' : 'false');
     }
-  }
-
+  };
   syncActive(toolManager.getActiveTool());
   const unsub = toolManager.onToolChange(syncActive);
-
-  let unsubUndo: (() => void) | undefined;
-  if (undo) {
-    const divider = document.createElement('div');
-    divider.className = 'sf-dock-divider';
-
-    const undoGroup = document.createElement('div');
-    undoGroup.className = 'sf-undo-group';
-
-    const undoBtn = document.createElement('button');
-    undoBtn.type = 'button';
-    undoBtn.className = 'sf-icon-btn';
-    undoBtn.dataset.action = 'undo';
-    undoBtn.title = 'Undo my last edit (Ctrl/Cmd+Z)';
-    undoBtn.setAttribute('aria-label', 'Undo');
-    undoBtn.innerHTML = ICONS.undo();
-    undoBtn.addEventListener('click', () => undo.undo());
-
-    const redoBtn = document.createElement('button');
-    redoBtn.type = 'button';
-    redoBtn.className = 'sf-icon-btn';
-    redoBtn.dataset.action = 'redo';
-    redoBtn.title = 'Redo my last edit (Ctrl/Cmd+Shift+Z)';
-    redoBtn.setAttribute('aria-label', 'Redo');
-    redoBtn.innerHTML = ICONS.redo();
-    redoBtn.addEventListener('click', () => undo.redo());
-
-    undoGroup.appendChild(undoBtn);
-    undoGroup.appendChild(redoBtn);
-    dock.appendChild(divider);
-    dock.appendChild(undoGroup);
-
-    unsubUndo = undo.onStackChange(() => {
-      undoBtn.disabled = !undo.canUndo();
-      redoBtn.disabled = !undo.canRedo();
-    });
-  }
-
+  const unsubUndo = undo ? buildUndoControls(dock, undo) : undefined;
   host.appendChild(dock);
 
   return {
     element: dock,
-    destroy() {
+    destroy: () => {
       unsub();
       unsubUndo?.();
       dock.remove();

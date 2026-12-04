@@ -2,16 +2,7 @@ import type { CanvasApp } from '../render/app.ts';
 import type { SceneController } from '../render/scene.ts';
 
 export type ToolId =
-  | 'select'
-  | 'frame'
-  | 'note'
-  | 'rect'
-  | 'ellipse'
-  | 'line'
-  | 'arrow'
-  | 'text'
-  | 'pen'
-  | 'delete';
+  'select' | 'frame' | 'note' | 'rect' | 'ellipse' | 'line' | 'arrow' | 'text' | 'pen' | 'delete';
 
 export interface ToolContext {
   canvasApp: CanvasApp;

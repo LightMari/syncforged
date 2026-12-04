@@ -1,3 +1,6 @@
+/**
+ * Deterministic canonical JSON serialization and 64-bit FNV-1a board hashing.
+ */
 import * as Y from 'yjs';
 import { doc, type YObjectMap } from './schema.ts';
 
@@ -19,15 +22,14 @@ function canonicalize(value: unknown): unknown {
   return sorted;
 }
 
-export function serializeDocObjects(targetDoc: Y.Doc = doc): string {
+function serializeDocObjects(targetDoc: Y.Doc = doc): string {
   const objectsMap = targetDoc.getMap('objects') as Y.Map<YObjectMap>;
   const raw = objectsMap.toJSON() as Record<string, unknown>;
   return JSON.stringify(canonicalize(raw));
 }
 
 /**
- * Deterministic 64-bit FNV-1a hash over canonicalized `objects` JSON.
- * Fast and synchronous for live Proof panel updates and Vitest assertions.
+ * Computes a deterministic 16-character hex 64-bit FNV-1a hash over canonicalized `objects` JSON.
  */
 export function computeDocHashFull(targetDoc: Y.Doc = doc): string {
   const serialized = serializeDocObjects(targetDoc);
@@ -43,6 +45,7 @@ export function computeDocHashFull(targetDoc: Y.Doc = doc): string {
   return hash.toString(16).padStart(16, '0');
 }
 
+/** Returns the 8-character short prefix of `computeDocHashFull` for UI badges. */
 export function computeDocHash(targetDoc: Y.Doc = doc): string {
   return computeDocHashFull(targetDoc).slice(0, 8);
 }

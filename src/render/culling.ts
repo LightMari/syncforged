@@ -40,8 +40,7 @@ export function applyViewportCulling(
   for (const item of items) {
     total++;
     const b = item.bounds;
-    const isVisible =
-      b.x + b.w >= vp.x && b.x <= vpRight && b.y + b.h >= vp.y && b.y <= vpBottom;
+    const isVisible = b.x + b.w >= vp.x && b.x <= vpRight && b.y + b.h >= vp.y && b.y <= vpBottom;
     if (item.container.visible !== isVisible) {
       item.container.visible = isVisible;
     }

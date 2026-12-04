@@ -1,16 +1,103 @@
+/** Same-device multi-tab transport using the browser `BroadcastChannel` API. */
 import type { AdhocProvider } from '../adhocProvider.ts';
-import type { Transport } from './types.ts';
+import { createTransportEmitter, type Transport } from './types.ts';
 
 type BcPacket =
   | { kind: 'hello'; from: string; label: string }
   | { kind: 'bye'; from: string }
   | { kind: 'data'; from: string; to: string; payload: number[] };
 
+/** Active BroadcastChannel session handle. */
 export interface BroadcastSession {
   localId: string;
   close(): void;
 }
 
+interface VirtualPeer {
+  transport: Transport;
+  setLabel: (label: string) => void;
+  emitMessage: (data: Uint8Array) => void;
+  emitClose: () => void;
+}
+
+function createVirtualPeer(opts: {
+  channel: BroadcastChannel;
+  localId: string;
+  remoteId: string;
+  remoteLabel: string;
+  onRemove: (id: string) => void;
+}): VirtualPeer {
+  const emitter = createTransportEmitter();
+  let open = true;
+  let currentLabel = opts.remoteLabel;
+
+  const transport: Transport = {
+    id: opts.remoteId,
+    get label() {
+      return `${currentLabel} (Tab)`;
+    },
+    isOpen: () => open,
+    send(data: Uint8Array) {
+      if (!open) return;
+      opts.channel.postMessage({
+        kind: 'data',
+        from: opts.localId,
+        to: opts.remoteId,
+        payload: Array.from(data),
+      } satisfies BcPacket);
+    },
+    onMessage: emitter.onMessage,
+    onOpen: (cb) => emitter.onOpen(cb, open),
+    onClose: emitter.onClose,
+    onError: emitter.onError,
+    close() {
+      if (!open) return;
+      open = false;
+      opts.onRemove(opts.remoteId);
+      emitter.emitClose();
+    },
+  };
+
+  return {
+    transport,
+    setLabel: (nextLabel: string) => {
+      currentLabel = nextLabel;
+    },
+    emitMessage: emitter.emitMessage,
+    emitClose: () => transport.close(),
+  };
+}
+
+function dispatchChannelPacket(
+  pkt: BcPacket,
+  ctx: {
+    localId: string;
+    localLabel: string;
+    channel: BroadcastChannel;
+    peers: Map<string, VirtualPeer>;
+    provider: AdhocProvider;
+    ensurePeer: (remoteId: string, remoteLabel: string) => VirtualPeer;
+  }
+): void {
+  if (pkt.kind === 'hello') {
+    if (!ctx.peers.has(pkt.from)) {
+      ctx.channel.postMessage({
+        kind: 'hello',
+        from: ctx.localId,
+        label: ctx.localLabel,
+      } satisfies BcPacket);
+    }
+    ctx.ensurePeer(pkt.from, pkt.label || 'Same-device');
+  } else if (pkt.kind === 'bye') {
+    ctx.peers.get(pkt.from)?.emitClose();
+    ctx.provider.removeTransport(pkt.from);
+  } else if (pkt.kind === 'data' && pkt.to === ctx.localId) {
+    const peer = ctx.peers.get(pkt.from) ?? ctx.ensurePeer(pkt.from, 'Same-device');
+    peer.emitMessage(new Uint8Array(pkt.payload));
+  }
+}
+
+/** Starts same-device collaboration over `BroadcastChannel` for `room`. */
 export function startBroadcastAdhoc(
   provider: AdhocProvider,
   room: string,
@@ -19,158 +106,55 @@ export function startBroadcastAdhoc(
   if (typeof BroadcastChannel === 'undefined') {
     throw new Error('BroadcastChannel is not supported in this browser.');
   }
-
   const localId = `bc-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`;
   const channel = new BroadcastChannel(`syncforge-adhoc-${room}`);
-
-  interface VirtualPeer {
-    transport: Transport;
-    setLabel: (label: string) => void;
-    emitMessage: (data: Uint8Array) => void;
-    emitClose: () => void;
-  }
-
   const peers = new Map<string, VirtualPeer>();
   let closed = false;
 
   function ensurePeer(remoteId: string, remoteLabel: string): VirtualPeer {
     const existing = peers.get(remoteId);
     if (existing) {
-      if (remoteLabel && remoteLabel !== 'Same-device') {
-        existing.setLabel(remoteLabel);
-      }
+      if (remoteLabel && remoteLabel !== 'Same-device') existing.setLabel(remoteLabel);
       return existing;
     }
-
-    const msgListeners = new Set<(data: Uint8Array) => void>();
-    const openListeners = new Set<() => void>();
-    const closeListeners = new Set<() => void>();
-    const errListeners = new Set<(msg: string) => void>();
-    let open = true;
-    let currentLabel = remoteLabel;
-
-    const transport: Transport = {
-      id: remoteId,
-      get label() {
-        return `${currentLabel} (Tab)`;
-      },
-      isOpen: () => open && !closed,
-      send(data: Uint8Array) {
-        if (!open || closed) return;
-        channel.postMessage({
-          kind: 'data',
-          from: localId,
-          to: remoteId,
-          payload: Array.from(data),
-        } satisfies BcPacket);
-      },
-      onMessage(cb) {
-        msgListeners.add(cb);
-        return () => msgListeners.delete(cb);
-      },
-      onOpen(cb) {
-        openListeners.add(cb);
-        if (open) cb();
-        return () => openListeners.delete(cb);
-      },
-      onClose(cb) {
-        closeListeners.add(cb);
-        return () => closeListeners.delete(cb);
-      },
-      onError(cb) {
-        errListeners.add(cb);
-        return () => errListeners.delete(cb);
-      },
-      close() {
-        if (!open) return;
-        open = false;
-        peers.delete(remoteId);
-        for (const cb of closeListeners) cb();
-      },
-    };
-
-    const vp: VirtualPeer = {
-      transport,
-      setLabel(nextLabel: string) {
-        currentLabel = nextLabel;
-      },
-      emitMessage(data: Uint8Array) {
-        for (const cb of msgListeners) cb(data);
-      },
-      emitClose() {
-        transport.close();
-      },
-    };
-
+    const vp = createVirtualPeer({
+      channel,
+      localId,
+      remoteId,
+      remoteLabel,
+      onRemove: (id) => peers.delete(id),
+    });
     peers.set(remoteId, vp);
-    provider.addTransport(transport);
+    provider.addTransport(vp.transport);
     return vp;
   }
 
-  function onChannelMessage(ev: MessageEvent<BcPacket>): void {
-    if (closed) return;
-    const pkt = ev.data;
-    if (!pkt || typeof pkt !== 'object' || pkt.from === localId) return;
+  const onChannelMessage = (ev: MessageEvent<BcPacket>): void => {
+    if (closed || !ev.data || typeof ev.data !== 'object' || ev.data.from === localId) return;
+    dispatchChannelPacket(ev.data, { localId, localLabel, channel, peers, provider, ensurePeer });
+  };
 
-    if (pkt.kind === 'hello') {
-      const isNew = !peers.has(pkt.from);
-      if (isNew) {
-        channel.postMessage({
-          kind: 'hello',
-          from: localId,
-          label: localLabel,
-        } satisfies BcPacket);
-      }
-      ensurePeer(pkt.from, pkt.label || 'Same-device');
-      return;
-    }
-
-    if (pkt.kind === 'bye') {
-      const peer = peers.get(pkt.from);
-      if (peer) {
-        peer.emitClose();
-        provider.removeTransport(pkt.from);
-      }
-      return;
-    }
-
-    if (pkt.kind === 'data' && pkt.to === localId) {
-      const peer = peers.get(pkt.from) ?? ensurePeer(pkt.from, 'Same-device');
-      peer.emitMessage(new Uint8Array(pkt.payload));
-    }
-  }
-
-  function onBeforeUnload(): void {
-    close();
-  }
-
-  channel.addEventListener('message', onChannelMessage);
-  window.addEventListener('beforeunload', onBeforeUnload);
-
-  provider.setMode('local-tabs');
-  channel.postMessage({
-    kind: 'hello',
-    from: localId,
-    label: localLabel,
-  } satisfies BcPacket);
-
-  function close(): void {
+  const close = (): void => {
     if (closed) return;
     closed = true;
     try {
       channel.postMessage({ kind: 'bye', from: localId } satisfies BcPacket);
     } catch {
-      // Ignore if channel already closed
+      // Ignore closed channel errors
     }
     channel.removeEventListener('message', onChannelMessage);
-    window.removeEventListener('beforeunload', onBeforeUnload);
+    window.removeEventListener('beforeunload', close);
     for (const [id, peer] of Array.from(peers.entries())) {
       peer.emitClose();
       provider.removeTransport(id);
     }
     peers.clear();
     channel.close();
-  }
+  };
 
+  channel.addEventListener('message', onChannelMessage);
+  window.addEventListener('beforeunload', close);
+  provider.setMode('local-tabs');
+  channel.postMessage({ kind: 'hello', from: localId, label: localLabel } satisfies BcPacket);
   return { localId, close };
 }

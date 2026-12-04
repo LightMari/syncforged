@@ -1,11 +1,10 @@
 # STATUS (agents update this after every task)
 
 ## RESUME POINT
-- **Last finished task:** Q1 — Added verification tooling (`eslint.config.mjs` strict TS + complexity rules, `.prettierrc`, `.prettierignore`, `.editorconfig`, `knip.json`, `vitest.config.ts` v8 coverage, `playwright.config.ts`, `e2e/axe.spec.ts`, `package.json` `lint`/`format`/`typecheck`/`test:coverage`/`test:e2e`/`audit`/`verify` scripts, `tsconfig.json` `DOM.Iterable` + `typescript@^5.8.3`) and recorded exact baseline metrics below.
-- **Task in progress:** Ready for Q2 (Code Quality fixes).
-- **Files touched in Q1:** `package.json`, `package-lock.json`, `tsconfig.json`, `.gitignore`, `.editorconfig`, `.prettierrc`, `.prettierignore`, `eslint.config.mjs`, `knip.json`, `vitest.config.ts`, `playwright.config.ts`, `e2e/axe.spec.ts`, `STATUS.md`.
-- **Known bugs / baseline findings:** ESLint strict+complexity = 222 errors; Prettier = 26 files; Knip = 1 unused prod dep (`@y/websocket-server`), 32 unused exports, 9 unused types; JSCPD = 5.11% duplication (55 clones); Coverage = 7.11% lines overall; Axe = 4 rule categories failing across both views (`color-contrast`, `landmark-one-main`, `landmark-unique`, `region`).
-- **Next 3 tasks:** Q2 (Code Quality fixes + README table), Q3 (Accessibility fixes -> 0 axe violations), Q4 (Security hardening + SECURITY.md).
+- **Last finished task:** Q2 — Fixed all 222 ESLint strict/complexity errors (`--max-warnings 0`), enabled `noUncheckedIndexedAccess` (`tsc --noEmit` 0 errors), removed unused `@y/websocket-server` and dead exports (`knip` 0 issues), reduced `jscpd src` duplication to `2.17%`, resolved 1 type cycle (`madge` 0 circular deps across 80 files), extracted shared `src/constants.ts`, `draw-factory.ts`, `select-*.ts`, `scene-reconcile.ts`, UI helpers, added JSDoc across `src/doc/` and `src/sync/`, formatted all files with Prettier, and added Problem->Feature->Test table to `README.md`.
+- **Task in progress:** Ready for Q3 (Accessibility fixes -> `@axe-core/playwright` 0 violations).
+- **Files touched in Q2:** `tsconfig.json`, `package.json`, `package-lock.json`, `knip.json`, `src/constants.ts`, `src/tokens.ts`, `src/main.ts`, `server/{host,ws-core}.ts`, `src/doc/*.ts`, `src/sync/**/*.ts`, `src/render/**/*.ts`, `src/tools/*.ts`, `src/ui/*.ts`, `README.md`, `STATUS.md`.
+- **Next 3 tasks:** Q3 (Accessibility -> 0 axe violations, landmarks, contrast, keyboard/focus trap), Q4 (Security hardening + CSP + server caps + `SECURITY.md`), Q5 (Vitest coverage thresholds + E2E scenario + `fast-check` + CI).
 
 ## Task Table
 
@@ -26,6 +25,7 @@
 | U1–U8 | Antigravity | done | Unslop UI/Pixi pass (`src/tokens.ts` Light graphite + Cobalt `#2563EB`, Lucide `16px` icons, self-hosted Inter, quiet copy, compact dock, `140ms` ease-out motion, no blurs/glows) |
 | D1 | Antigravity | done | Deploy prep (`DEPLOY.md` Section 1): `start` script + `tsx` in `dependencies`, `/health`, `.env.example`, `VITE_WS_URL` normalization, `npm run build && npm run preview` verified, `README.md` Deploy section |
 | Q1 | Antigravity | done | Hardening baseline tooling (`eslint`, `prettier`, `knip`, `jscpd`, `madge`, `@vitest/coverage-v8`, `@playwright/test`, `@axe-core/playwright`, `fast-check`) & baseline measurements recorded |
+| Q2 | Antigravity | done | ESLint 0 errors, `tsc` `noUncheckedIndexedAccess` 0 errors, `knip` 0 issues, `jscpd` 2.17%, `madge` 0 cycles, Prettier clean, JSDoc on `src/doc` & `src/sync`, `README.md` Problem->Feature->Test table |
 
 ## Measured results (fill with real numbers only)
 - FPS @100 / 500 / 1000 objects (pre-Figma O8): `10.7` / `10.9` / `11.2` avg FPS while panning continuously in headless Chrome (empty 0-obj baseline: `11.1` FPS; culled visible `48/100`, `42/500`, `48/1000`).

@@ -48,7 +48,15 @@ function createShapeInPeer(
   type: 'note' | 'rect' | 'ellipse' | 'arrow' | 'stroke',
   x: number,
   y: number,
-  extra?: { text?: string; w?: number; h?: number; fromId?: string; toId?: string; x2?: number; y2?: number }
+  extra?: {
+    text?: string;
+    w?: number;
+    h?: number;
+    fromId?: string;
+    toId?: string;
+    x2?: number;
+    y2?: number;
+  }
 ): void {
   peer.doc.transact(() => {
     const map: YObjectMap = new Y.Map<unknown>();
@@ -320,6 +328,8 @@ describe('SyncForge CRDT convergence, offline merge, undo, and scale', () => {
       expect(peers[p].objects.toJSON()).toEqual(baseJson);
     }
 
-    console.info(`[scale-test] 5 peers x 200 objects (1000 total) converged in ${elapsedMs}ms (hash=${baseHash.slice(0, 8)})`);
+    console.info(
+      `[scale-test] 5 peers x 200 objects (1000 total) converged in ${elapsedMs}ms (hash=${baseHash.slice(0, 8)})`
+    );
   });
 });

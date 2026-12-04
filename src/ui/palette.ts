@@ -1,7 +1,7 @@
 import { getObjectSnapshot, updateObject } from '../doc/api.ts';
 import type { ToolManager } from '../tools/manager.ts';
 
-export const PALETTE_COLORS = [
+const PALETTE_COLORS = [
   { hex: '#FEF3C7', name: 'Butter' },
   { hex: '#DBEAFE', name: 'Sky' },
   { hex: '#DCFCE7', name: 'Sage' },

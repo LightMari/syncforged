@@ -9,7 +9,11 @@ export interface ArrowEndpoints {
   y2: number;
 }
 
-function projectToBoundsEdge(bounds: Bounds, towardX: number, towardY: number): { x: number; y: number } {
+function projectToBoundsEdge(
+  bounds: Bounds,
+  towardX: number,
+  towardY: number
+): { x: number; y: number } {
   const cx = bounds.x + bounds.w / 2;
   const cy = bounds.y + bounds.h / 2;
   const dx = towardX - cx;
@@ -26,29 +30,30 @@ function projectToBoundsEdge(bounds: Bounds, towardX: number, towardY: number): 
   };
 }
 
+function centerPoint(bounds: Bounds): { x: number; y: number } {
+  return { x: bounds.x + bounds.w / 2, y: bounds.y + bounds.h / 2 };
+}
+
+function lookupEndpointBounds(
+  id: string | undefined,
+  resolver?: EndpointResolver
+): Bounds | undefined {
+  return id && resolver ? resolver(id) : undefined;
+}
+
 export function resolveArrowEndpoints(
   snap: CanvasObjectSnapshot,
   resolveEndpoint?: EndpointResolver
 ): ArrowEndpoints {
-  const rawX1 = snap.x;
-  const rawY1 = snap.y;
-  const rawX2 = snap.x2 ?? snap.x + snap.w;
-  const rawY2 = snap.y2 ?? snap.y + snap.h;
-
-  const fromBounds = snap.fromId && resolveEndpoint ? resolveEndpoint(snap.fromId) : undefined;
-  const toBounds = snap.toId && resolveEndpoint ? resolveEndpoint(snap.toId) : undefined;
-
-  const fromCenter = fromBounds
-    ? { x: fromBounds.x + fromBounds.w / 2, y: fromBounds.y + fromBounds.h / 2 }
-    : { x: rawX1, y: rawY1 };
-
+  const fromBounds = lookupEndpointBounds(snap.fromId, resolveEndpoint);
+  const toBounds = lookupEndpointBounds(snap.toId, resolveEndpoint);
+  const fromCenter = fromBounds ? centerPoint(fromBounds) : { x: snap.x, y: snap.y };
   const toCenter = toBounds
-    ? { x: toBounds.x + toBounds.w / 2, y: toBounds.y + toBounds.h / 2 }
-    : { x: rawX2, y: rawY2 };
+    ? centerPoint(toBounds)
+    : { x: snap.x2 ?? snap.x + snap.w, y: snap.y2 ?? snap.y + snap.h };
 
   const start = fromBounds ? projectToBoundsEdge(fromBounds, toCenter.x, toCenter.y) : fromCenter;
   const end = toBounds ? projectToBoundsEdge(toBounds, fromCenter.x, fromCenter.y) : toCenter;
-
   return { x1: start.x, y1: start.y, x2: end.x, y2: end.y };
 }
 

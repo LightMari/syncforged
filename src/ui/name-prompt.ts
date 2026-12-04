@@ -1,3 +1,6 @@
+import { MAX_DISPLAY_NAME_LENGTH } from '../constants.ts';
+import { qsButton, qsInput } from './dom.ts';
+
 const STORAGE_KEY = 'syncforge:username';
 
 function defaultGuestName(): string {
@@ -16,14 +19,12 @@ export interface UserNameOptions {
   autoPrompt?: boolean;
 }
 
-export function createUserNameController(
-  host: HTMLElement,
-  options: UserNameOptions = {}
-): UserNameController {
-  const stored = localStorage.getItem(STORAGE_KEY)?.trim() ?? '';
-  let currentName = stored || defaultGuestName();
-  const listeners = new Set<(name: string) => void>();
-
+function buildNameModal(): {
+  backdrop: HTMLElement;
+  card: HTMLFormElement;
+  input: HTMLInputElement;
+  skipBtn: HTMLButtonElement;
+} {
   const backdrop = document.createElement('div');
   backdrop.className = 'sf-modal-backdrop';
   backdrop.style.display = 'none';
@@ -33,72 +34,68 @@ export function createUserNameController(
   card.innerHTML = `
     <h2 class="sf-modal-title">Display name</h2>
     <p class="sf-modal-desc">Shown on your notes and live cursor</p>
-    <input class="sf-modal-input" type="text" maxlength="24" placeholder="Your name" required />
+    <input class="sf-modal-input" type="text" maxlength="${MAX_DISPLAY_NAME_LENGTH}" placeholder="Your name" required aria-label="Display name" />
     <div class="sf-modal-actions">
       <button type="button" class="sf-btn sf-btn-ghost" data-action="skip">Continue as guest</button>
       <button type="submit" class="sf-btn sf-btn-primary">Save</button>
     </div>
   `;
   backdrop.appendChild(card);
+
+  return {
+    backdrop,
+    card,
+    input: qsInput(card, '.sf-modal-input'),
+    skipBtn: qsButton(card, '[data-action="skip"]'),
+  };
+}
+
+export function createUserNameController(
+  host: HTMLElement,
+  options: UserNameOptions = {}
+): UserNameController {
+  const stored = localStorage.getItem(STORAGE_KEY)?.trim() ?? '';
+  let currentName = stored || defaultGuestName();
+  const listeners = new Set<(name: string) => void>();
+
+  const { backdrop, card, input, skipBtn } = buildNameModal();
   host.appendChild(backdrop);
 
-  const input = card.querySelector<HTMLInputElement>('.sf-modal-input')!;
-  const skipBtn = card.querySelector<HTMLButtonElement>('[data-action="skip"]')!;
-
-  function setName(next: string): void {
-    const cleaned = next.trim().slice(0, 24) || defaultGuestName();
+  const setName = (next: string): void => {
+    const cleaned = next.trim().slice(0, MAX_DISPLAY_NAME_LENGTH) || defaultGuestName();
     currentName = cleaned;
     localStorage.setItem(STORAGE_KEY, cleaned);
-    for (const listener of listeners) {
-      listener(cleaned);
-    }
-  }
-
-  function close(): void {
+    for (const listener of listeners) listener(cleaned);
+  };
+  const close = (): void => {
     backdrop.style.display = 'none';
-  }
-
-  function prompt(force = false): void {
+  };
+  const prompt = (force = false): void => {
     if (!force && stored.length > 0) return;
     input.value = stored || '';
     backdrop.style.display = 'flex';
     requestAnimationFrame(() => input.focus());
-  }
+  };
 
   card.addEventListener('submit', (e) => {
     e.preventDefault();
     setName(input.value);
     close();
   });
-
   skipBtn.addEventListener('click', () => {
-    if (!localStorage.getItem(STORAGE_KEY)) {
-      setName(currentName);
-    }
+    if (!localStorage.getItem(STORAGE_KEY)) setName(currentName);
     close();
   });
-
   backdrop.addEventListener('click', (e) => {
-    if (e.target === backdrop) {
-      close();
-    }
+    if (e.target === backdrop) close();
   });
-
-  // Show prompt on first visit when no name is saved yet (unless deferred by startup room popup)
-  if (!stored && options.autoPrompt !== false) {
-    prompt(true);
-  }
+  if (!stored && options.autoPrompt !== false) prompt(true);
 
   return {
     getName: () => currentName,
     setName,
     prompt,
-    onChange(listener) {
-      listeners.add(listener);
-      return () => listeners.delete(listener);
-    },
-    destroy() {
-      backdrop.remove();
-    },
+    onChange: (l) => (listeners.add(l), () => listeners.delete(l)),
+    destroy: () => backdrop.remove(),
   };
 }

@@ -53,9 +53,9 @@ describe('Photo drag-and-drop validation and Yjs image objects', () => {
   });
 
   it('accepts valid image MIME/extensions and rejects non-images', () => {
-    expect(
-      validateImageFile({ name: 'photo.webp', type: '', size: 120_000 })
-    ).toEqual({ ok: true });
+    expect(validateImageFile({ name: 'photo.webp', type: '', size: 120_000 })).toEqual({
+      ok: true,
+    });
 
     const pdf = validateImageFile({
       name: 'notes.pdf',

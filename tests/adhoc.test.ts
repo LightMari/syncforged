@@ -105,12 +105,7 @@ function makePeer(name: string) {
   return { doc, objects, order, origin, awareness, adhoc, undoManager };
 }
 
-function addBox(
-  peer: ReturnType<typeof makePeer>,
-  id: string,
-  x: number,
-  w = 120
-): void {
+function addBox(peer: ReturnType<typeof makePeer>, id: string, x: number, w = 120): void {
   peer.doc.transact(() => {
     const map: YObjectMap = new Y.Map<unknown>();
     map.set('id', id);

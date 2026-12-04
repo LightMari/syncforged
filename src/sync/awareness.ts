@@ -1,20 +1,17 @@
-import { Container, Graphics, Text, TextStyle } from 'pixi.js';
+/**
+ * Collaborator presence, cursor publishing, and selection awareness controller.
+ */
 import type { Awareness } from 'y-protocols/awareness';
+import { AWARENESS_THROTTLE_MS } from '../constants.ts';
 import { doc } from '../doc/schema.ts';
 import type { CanvasApp } from '../render/app.ts';
 import type { SceneController } from '../render/scene.ts';
-import { getContrastInk, parseHexColor } from '../render/shapes/utils.ts';
 import { COLLABORATOR_PALETTE } from '../tokens.ts';
+import { createAwarenessOverlay, type AwarenessUser } from './awareness-overlay.ts';
 
-export interface AwarenessUser {
-  clientId: number;
-  name: string;
-  color: string;
-  cursor: { x: number; y: number } | null;
-  selection: string[];
-  isLocal: boolean;
-}
+export type { AwarenessUser };
 
+/** Public awareness state controller mounted for the active canvas session. */
 export interface AwarenessController {
   getUsers(): AwarenessUser[];
   getLocalColor(): string;
@@ -24,25 +21,113 @@ export interface AwarenessController {
   destroy(): void;
 }
 
-const CURSOR_COLORS = COLLABORATOR_PALETTE;
-
-const CURSOR_THROTTLE_MS = 35;
-
-interface RemoteCursorView {
-  container: Container;
-  pointer: Graphics;
-  pill: Graphics;
-  label: Text;
-  prevName: string;
-  prevColor: string;
-  worldX: number;
-  worldY: number;
-}
-
 function pickUserColor(clientId: number): string {
-  return CURSOR_COLORS[Math.abs(clientId) % CURSOR_COLORS.length];
+  return COLLABORATOR_PALETTE[Math.abs(clientId) % COLLABORATOR_PALETTE.length] ?? '#2563EB';
 }
 
+function decodeCursorPoint(raw: unknown): { x: number; y: number } | null {
+  if (!raw || typeof raw !== 'object') return null;
+  const pt = raw as { x?: unknown; y?: unknown };
+  if (typeof pt.x !== 'number' || typeof pt.y !== 'number') return null;
+  return Number.isFinite(pt.x) && Number.isFinite(pt.y) ? { x: pt.x, y: pt.y } : null;
+}
+
+function decodeAwarenessUser(clientId: number, state: unknown): AwarenessUser | null {
+  if (!state || typeof state !== 'object') return null;
+  const rec = state as Record<string, unknown>;
+  const name =
+    typeof rec.name === 'string' && rec.name.trim() ? rec.name : `Peer-${clientId % 1000}`;
+  const color = typeof rec.color === 'string' ? rec.color : pickUserColor(clientId);
+  const selection = Array.isArray(rec.selection)
+    ? rec.selection.filter((id): id is string => typeof id === 'string')
+    : [];
+  return {
+    clientId,
+    name,
+    color,
+    cursor: decodeCursorPoint(rec.cursor),
+    selection,
+    isLocal: clientId === doc.clientID,
+  };
+}
+
+function bindCursorPointerEvents(
+  canvasApp: CanvasApp,
+  publishCursor: (cursor: { x: number; y: number } | null) => void
+): () => void {
+  let lastSentAt = 0;
+  let timer: number | null = null;
+  const flush = (x: number, y: number): void => {
+    lastSentAt = performance.now();
+    publishCursor({ x, y });
+  };
+  const onMove = (e: PointerEvent): void => {
+    const rect = canvasApp.app.canvas.getBoundingClientRect();
+    const world = canvasApp.screenToWorld(e.clientX - rect.left, e.clientY - rect.top);
+    const elapsed = performance.now() - lastSentAt;
+    if (elapsed >= AWARENESS_THROTTLE_MS) {
+      if (timer !== null) {
+        window.clearTimeout(timer);
+        timer = null;
+      }
+      flush(world.x, world.y);
+    } else if (timer === null) {
+      timer = window.setTimeout(() => {
+        timer = null;
+        flush(world.x, world.y);
+      }, AWARENESS_THROTTLE_MS - elapsed);
+    }
+  };
+  const onLeave = (): void => {
+    if (timer !== null) {
+      window.clearTimeout(timer);
+      timer = null;
+    }
+    publishCursor(null);
+  };
+  canvasApp.app.canvas.addEventListener('pointermove', onMove);
+  canvasApp.app.canvas.addEventListener('pointerleave', onLeave);
+  return () => {
+    if (timer !== null) window.clearTimeout(timer);
+    canvasApp.app.canvas.removeEventListener('pointermove', onMove);
+    canvasApp.app.canvas.removeEventListener('pointerleave', onLeave);
+  };
+}
+
+function readSortedUsers(awareness: Awareness): AwarenessUser[] {
+  const list: AwarenessUser[] = [];
+  for (const [id, st] of awareness.getStates().entries()) {
+    const u = decodeAwarenessUser(id, st);
+    if (u) list.push(u);
+  }
+  return list.sort((a, b) => Number(b.isLocal) - Number(a.isLocal) || a.clientId - b.clientId);
+}
+
+function createAwarenessHandle(opts: {
+  awareness: Awareness;
+  localColor: string;
+  getUsers: () => AwarenessUser[];
+  userListeners: Set<(users: AwarenessUser[]) => void>;
+  setLocalName: (n: string) => void;
+  setLocalSelection: (ids: string[]) => void;
+  destroy: () => void;
+}): AwarenessController {
+  const { localColor, getUsers, userListeners, setLocalName, setLocalSelection, destroy } = opts;
+  return {
+    getUsers,
+    getLocalColor: () => localColor,
+    setLocalName,
+    setLocalSelection,
+    onUsersChange: (listener) => {
+      userListeners.add(listener);
+      listener(getUsers());
+      return () => userListeners.delete(listener);
+    },
+    destroy,
+  };
+}
+
+/** Creates and binds the awareness presence controller to `awareness`, `canvasApp`, and `scene`. */
 export function createAwarenessController(
   awareness: Awareness,
   canvasApp: CanvasApp,
@@ -50,304 +135,56 @@ export function createAwarenessController(
   scene?: SceneController
 ): AwarenessController {
   const localColor = pickUserColor(doc.clientID);
-  let localName = initialName;
-  let localSelection: string[] = [];
-  let localCursor: { x: number; y: number } | null = null;
-  let lastCursorSentAt = 0;
-  let pendingCursorTimer: number | null = null;
-
-  const selectionOverlay = new Container();
-  const selectionGfx = new Graphics();
-  selectionOverlay.addChild(selectionGfx);
-  const selectionTagPool: Array<{ bg: Graphics; text: Text }> = [];
-
-  const cursorLayer = new Container();
-  canvasApp.overlayLayer.addChild(selectionOverlay);
-  canvasApp.overlayLayer.addChild(cursorLayer);
-
-  const cursorViews = new Map<number, RemoteCursorView>();
+  const overlay = createAwarenessOverlay(canvasApp, scene);
   const userListeners = new Set<(users: AwarenessUser[]) => void>();
-  let lastUsersSignature = '';
-
-  function publishLocalState(): void {
-    awareness.setLocalState({
-      name: localName,
-      color: localColor,
-      cursor: localCursor,
-      selection: localSelection,
-    });
-  }
-
-  function getUsers(): AwarenessUser[] {
-    const result: AwarenessUser[] = [];
-    for (const [clientId, state] of awareness.getStates().entries()) {
-      if (!state || typeof state !== 'object') continue;
-      const rec = state as Record<string, unknown>;
-      const name = typeof rec.name === 'string' && rec.name.trim() ? rec.name : `Peer-${clientId % 1000}`;
-      const color = typeof rec.color === 'string' ? rec.color : pickUserColor(clientId);
-      const rawCursor = rec.cursor as { x?: unknown; y?: unknown } | null | undefined;
-      const cursor =
-        rawCursor &&
-        typeof rawCursor.x === 'number' &&
-        typeof rawCursor.y === 'number' &&
-        Number.isFinite(rawCursor.x) &&
-        Number.isFinite(rawCursor.y)
-          ? { x: rawCursor.x, y: rawCursor.y }
-          : null;
-      const selection = Array.isArray(rec.selection)
-        ? rec.selection.filter((id): id is string => typeof id === 'string')
-        : [];
-
-      result.push({
-        clientId,
-        name,
-        color,
-        cursor,
-        selection,
-        isLocal: clientId === doc.clientID,
-      });
-    }
-    return result.sort((a, b) => Number(b.isLocal) - Number(a.isLocal) || a.clientId - b.clientId);
-  }
-
-  function drawRemoteSelections(): void {
-    selectionGfx.clear();
-    for (const tag of selectionTagPool) {
-      tag.bg.visible = false;
-      tag.text.visible = false;
-    }
-    if (!scene) return;
-
-    let tagIdx = 0;
-    const users = getUsers();
-    for (const user of users) {
-      if (user.isLocal || user.selection.length === 0) continue;
-      const colorNum = parseHexColor(user.color, 0x2563eb);
-      const inkNum = getContrastInk(user.color);
-
-      for (const objId of user.selection) {
-        const b = scene.getObjectBounds(objId);
-        if (!b) continue;
-        const tl = canvasApp.worldToScreen(b.x, b.y);
-        const br = canvasApp.worldToScreen(b.x + b.w, b.y + b.h);
-        const w = Math.max(8, br.x - tl.x);
-        const h = Math.max(8, br.y - tl.y);
-
-        selectionGfx.rect(tl.x - 2, tl.y - 2, w + 4, h + 4).stroke({
-          color: colorNum,
-          width: 2,
-          alpha: 0.9,
-        });
-
-        let tag = selectionTagPool[tagIdx];
-        if (!tag) {
-          const bg = new Graphics();
-          const text = new Text({
-            text: '',
-            style: new TextStyle({
-              fontFamily: 'Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif',
-              fontSize: 11,
-              fontWeight: '600',
-              fill: 0xffffff,
-            }),
-          });
-          selectionOverlay.addChild(bg);
-          selectionOverlay.addChild(text);
-          tag = { bg, text };
-          selectionTagPool.push(tag);
-        }
-        tagIdx++;
-
-        tag.text.text = user.name;
-        tag.text.style.fill = inkNum;
-        tag.text.position.set(tl.x + 2, tl.y - 19);
-        tag.text.visible = true;
-
-        tag.bg.clear();
-        tag.bg
-          .roundRect(tl.x - 2, tl.y - 21, Math.max(24, tag.text.width + 10), 17, 4)
-          .fill({ color: colorNum, alpha: 0.95 });
-        tag.bg.visible = true;
-      }
-    }
-  }
-
-  function repositionCursors(): void {
-    for (const view of cursorViews.values()) {
-      const screen = canvasApp.worldToScreen(view.worldX, view.worldY);
-      view.container.position.set(screen.x, screen.y);
-    }
-    drawRemoteSelections();
-  }
-
-  function syncRemoteCursors(): void {
-    const users = getUsers();
-    const activeRemoteIds = new Set<number>();
-
-    for (const user of users) {
-      if (user.isLocal || !user.cursor) continue;
-      activeRemoteIds.add(user.clientId);
-
-      let view = cursorViews.get(user.clientId);
-      if (!view) {
-        const container = new Container();
-        const pointer = new Graphics();
-        const pill = new Graphics();
-        const label = new Text({
-          text: user.name,
-          style: new TextStyle({
-            fontFamily: 'Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif',
-            fontSize: 12,
-            fontWeight: '500',
-            fill: 0xffffff,
-          }),
-        });
-        label.position.set(18, 17);
-        container.addChild(pointer);
-        container.addChild(pill);
-        container.addChild(label);
-        cursorLayer.addChild(container);
-
-        view = {
-          container,
-          pointer,
-          pill,
-          label,
-          prevName: '',
-          prevColor: '',
-          worldX: user.cursor.x,
-          worldY: user.cursor.y,
-        };
-        cursorViews.set(user.clientId, view);
-      }
-
-      view.worldX = user.cursor.x;
-      view.worldY = user.cursor.y;
-
-      if (view.prevName !== user.name || view.prevColor !== user.color) {
-        view.prevName = user.name;
-        view.prevColor = user.color;
-
-        const colorNum = parseHexColor(user.color, 0x2563eb);
-        const inkNum = getContrastInk(user.color);
-
-        view.pointer.clear();
-        view.pointer
-          .poly([0, 0, 15, 7, 7, 15], true)
-          .fill({ color: colorNum })
-          .stroke({ color: 0xffffff, width: 1.5 });
-
-        view.label.text = user.name;
-        view.label.style.fill = inkNum;
-
-        const pillW = Math.max(36, view.label.width + 14);
-        const pillH = 22;
-        view.pill.clear();
-        view.pill
-          .roundRect(12, 14, pillW, pillH, 999)
-          .fill({ color: colorNum })
-          .stroke({ color: 0xffffff, width: 1.5 });
-      }
-    }
-
-    for (const [id, view] of cursorViews.entries()) {
-      if (!activeRemoteIds.has(id)) {
-        cursorLayer.removeChild(view.container);
-        view.container.destroy({ children: true });
-        cursorViews.delete(id);
-      }
-    }
-
-    repositionCursors();
-
-    const sig = users.map((u) => `${u.clientId}:${u.name}:${u.color}:${u.isLocal ? 1 : 0}`).join('|');
-    if (sig !== lastUsersSignature) {
-      lastUsersSignature = sig;
-      for (const listener of userListeners) {
-        listener(users);
-      }
-    }
-  }
-
-  function flushCursor(x: number, y: number): void {
-    localCursor = { x, y };
-    lastCursorSentAt = performance.now();
-    publishLocalState();
-  }
-
-  function onPointerMove(e: PointerEvent): void {
-    const rect = canvasApp.app.canvas.getBoundingClientRect();
-    const world = canvasApp.screenToWorld(e.clientX - rect.left, e.clientY - rect.top);
-    const now = performance.now();
-    const elapsed = now - lastCursorSentAt;
-
-    if (elapsed >= CURSOR_THROTTLE_MS) {
-      if (pendingCursorTimer !== null) {
-        window.clearTimeout(pendingCursorTimer);
-        pendingCursorTimer = null;
-      }
-      flushCursor(world.x, world.y);
-    } else if (pendingCursorTimer === null) {
-      pendingCursorTimer = window.setTimeout(() => {
-        pendingCursorTimer = null;
-        flushCursor(world.x, world.y);
-      }, CURSOR_THROTTLE_MS - elapsed);
-    }
-  }
-
-  function onPointerLeave(): void {
-    if (pendingCursorTimer !== null) {
-      window.clearTimeout(pendingCursorTimer);
-      pendingCursorTimer = null;
-    }
-    localCursor = null;
-    publishLocalState();
-  }
-
-  awareness.on('change', syncRemoteCursors);
-  const unsubCam = canvasApp.onCameraChange(repositionCursors);
-  const unsubScene = scene?.onAfterSync(drawRemoteSelections);
-
-  canvasApp.app.canvas.addEventListener('pointermove', onPointerMove);
-  canvasApp.app.canvas.addEventListener('pointerleave', onPointerLeave);
-
-  publishLocalState();
-  syncRemoteCursors();
-
-  return {
-    getUsers,
-    getLocalColor: () => localColor,
-    setLocalName(name: string) {
-      localName = name;
-      publishLocalState();
-    },
-    setLocalSelection(selection: string[]) {
-      localSelection = selection;
-      publishLocalState();
-    },
-    onUsersChange(listener) {
-      userListeners.add(listener);
-      listener(getUsers());
-      return () => userListeners.delete(listener);
-    },
-    destroy() {
-      if (pendingCursorTimer !== null) {
-        window.clearTimeout(pendingCursorTimer);
-      }
-      awareness.off('change', syncRemoteCursors);
-      unsubCam();
-      unsubScene?.();
-      canvasApp.app.canvas.removeEventListener('pointermove', onPointerMove);
-      canvasApp.app.canvas.removeEventListener('pointerleave', onPointerLeave);
-      for (const view of cursorViews.values()) {
-        cursorLayer.removeChild(view.container);
-        view.container.destroy({ children: true });
-      }
-      cursorViews.clear();
-      canvasApp.overlayLayer.removeChild(selectionOverlay);
-      selectionOverlay.destroy({ children: true });
-      canvasApp.overlayLayer.removeChild(cursorLayer);
-      cursorLayer.destroy({ children: true });
-    },
+  const state = {
+    name: initialName,
+    selection: [] as string[],
+    cursor: null as { x: number; y: number } | null,
+    sig: '',
   };
+
+  const publish = (): void =>
+    awareness.setLocalState({
+      name: state.name,
+      color: localColor,
+      cursor: state.cursor,
+      selection: state.selection,
+    });
+  const getUsers = (): AwarenessUser[] => readSortedUsers(awareness);
+  const syncRemote = (): void => {
+    const users = getUsers();
+    overlay.syncCursors(users);
+    const sig = users
+      .map((u) => `${u.clientId}:${u.name}:${u.color}:${u.isLocal ? 1 : 0}`)
+      .join('|');
+    if (sig === state.sig) return;
+    state.sig = sig;
+    for (const listener of userListeners) listener(users);
+  };
+
+  awareness.on('change', syncRemote);
+  const unsubCam = canvasApp.onCameraChange(() => overlay.repositionCursors(getUsers()));
+  const unsubScene = scene?.onAfterSync(() => overlay.drawSelections(getUsers()));
+  const unbindPointer = bindCursorPointerEvents(
+    canvasApp,
+    (cursor) => ((state.cursor = cursor), publish())
+  );
+  publish();
+  syncRemote();
+  return createAwarenessHandle({
+    awareness,
+    localColor,
+    getUsers,
+    userListeners,
+    setLocalName: (name) => ((state.name = name), publish()),
+    setLocalSelection: (sel) => ((state.selection = sel), publish()),
+    destroy: () => (
+      awareness.off('change', syncRemote),
+      unsubCam(),
+      unsubScene?.(),
+      unbindPointer(),
+      overlay.destroy()
+    ),
+  });
 }

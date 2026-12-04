@@ -4,11 +4,15 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { WebSocketServer } from 'ws';
+import { DEFAULT_HOST_PORT } from '../src/constants.js';
 import { createRoomHub } from './ws-core.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const DIST_DIR = path.resolve(__dirname, '../dist');
-const PORT = Number.parseInt(process.env.HOST_PORT ?? process.env.PORT ?? '4173', 10);
+const PORT = Number.parseInt(
+  process.env.HOST_PORT ?? process.env.PORT ?? String(DEFAULT_HOST_PORT),
+  10
+);
 const HOST = process.env.HOST ?? '0.0.0.0';
 const PERSISTENCE_DIR = process.env.YPERSISTENCE?.trim() || '';
 
@@ -29,8 +33,7 @@ function getLanIPv4Addresses(): string[] {
   const nets = os.networkInterfaces();
   const ips: string[] = [];
   for (const entries of Object.values(nets)) {
-    if (!entries) continue;
-    for (const info of entries) {
+    for (const info of entries ?? []) {
       if (info.family === 'IPv4' && !info.internal) {
         ips.push(info.address);
       }
@@ -41,6 +44,42 @@ function getLanIPv4Addresses(): string[] {
 
 const hub = createRoomHub(PERSISTENCE_DIR);
 
+function buildHostInfo(): Record<string, unknown> {
+  const ips = getLanIPv4Addresses();
+  const urls = ips.map((ip) => `http://${ip}:${PORT}`);
+  const wsUrls = ips.map((ip) => `ws://${ip}:${PORT}`);
+  if (urls.length === 0) {
+    urls.push(`http://localhost:${PORT}`);
+    wsUrls.push(`ws://localhost:${PORT}`);
+  }
+  return {
+    hostMode: true,
+    port: PORT,
+    ips,
+    urls,
+    wsUrls,
+    rooms: hub.getActiveRooms(),
+  };
+}
+
+function serveDistFile(reqPath: string, res: http.ServerResponse): void {
+  if (!fs.existsSync(DIST_DIR)) {
+    res.writeHead(503, { 'Content-Type': 'text/plain; charset=utf-8' });
+    res.end('dist/ not built yet. Run "npm run build" or "npm run host".\n');
+    return;
+  }
+  const relPath = reqPath === '/' ? 'index.html' : reqPath.replace(/^\/+/, '');
+  const resolved = path.resolve(DIST_DIR, relPath);
+  const safePath = resolved.startsWith(DIST_DIR) ? resolved : path.join(DIST_DIR, 'index.html');
+  const filePath =
+    fs.existsSync(safePath) && fs.statSync(safePath).isFile()
+      ? safePath
+      : path.join(DIST_DIR, 'index.html');
+  const ext = path.extname(filePath).toLowerCase();
+  res.writeHead(200, { 'Content-Type': MIME_TYPES[ext] ?? 'application/octet-stream' });
+  fs.createReadStream(filePath).pipe(res);
+}
+
 const server = http.createServer((req, res) => {
   res.setHeader('Access-Control-Allow-Origin', '*');
   res.setHeader('Access-Control-Allow-Methods', 'GET, OPTIONS');
@@ -50,53 +89,18 @@ const server = http.createServer((req, res) => {
     return;
   }
 
-  const reqPath = decodeURIComponent((req.url ?? '/').split('?')[0]);
-
+  const reqPath = decodeURIComponent((req.url ?? '/').split('?')[0] ?? '/');
   if (reqPath === '/api/info') {
-    const ips = getLanIPv4Addresses();
-    const urls = ips.map((ip) => `http://${ip}:${PORT}`);
-    const wsUrls = ips.map((ip) => `ws://${ip}:${PORT}`);
-    if (urls.length === 0) {
-      urls.push(`http://localhost:${PORT}`);
-      wsUrls.push(`ws://localhost:${PORT}`);
-    }
     res.writeHead(200, { 'Content-Type': 'application/json' });
-    res.end(
-      JSON.stringify({
-        hostMode: true,
-        port: PORT,
-        ips,
-        urls,
-        wsUrls,
-        rooms: hub.getActiveRooms(),
-      })
-    );
+    res.end(JSON.stringify(buildHostInfo()));
     return;
   }
-
   if (reqPath === '/rooms') {
     res.writeHead(200, { 'Content-Type': 'application/json' });
     res.end(JSON.stringify({ rooms: hub.getActiveRooms() }));
     return;
   }
-
-  if (!fs.existsSync(DIST_DIR)) {
-    res.writeHead(503, { 'Content-Type': 'text/plain; charset=utf-8' });
-    res.end('dist/ not built yet. Run "npm run build" or "npm run host".\n');
-    return;
-  }
-
-  const relPath = reqPath === '/' ? 'index.html' : reqPath.replace(/^\/+/, '');
-  const resolved = path.resolve(DIST_DIR, relPath);
-  const safePath = resolved.startsWith(DIST_DIR) ? resolved : path.join(DIST_DIR, 'index.html');
-  const filePath =
-    fs.existsSync(safePath) && fs.statSync(safePath).isFile()
-      ? safePath
-      : path.join(DIST_DIR, 'index.html');
-
-  const ext = path.extname(filePath).toLowerCase();
-  res.writeHead(200, { 'Content-Type': MIME_TYPES[ext] ?? 'application/octet-stream' });
-  fs.createReadStream(filePath).pipe(res);
+  serveDistFile(reqPath, res);
 });
 
 const wss = new WebSocketServer({ noServer: true });

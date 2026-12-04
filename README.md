@@ -28,6 +28,19 @@ User Input ─▶ Tools (src/tools/*) ─▶ Y.Doc API (src/doc/api.ts, localOri
 
 ---
 
+## Problem Statement -> Feature -> Test Mapping
+
+| Problem Statement Requirement (PS-WEB-03) | Implementation (`src/`, `server/`) | Automated Verification |
+|---|---|---|
+| Collaborative whiteboard/sticky notes | `Y.Map` shapes (`note`, `rect`, `ellipse`, `arrow`, `line`, `text`, `frame`, `group`, `stroke`, `image`) + `PixiJS v8` canvas (`src/doc/*`, `src/render/*`, `src/tools/*`) | [tests/sync.test.ts](file:///home/maries/Development/vit-hackthon/syncforge/tests/sync.test.ts), [tests/image.test.ts](file:///home/maries/Development/vit-hackthon/syncforge/tests/image.test.ts) |
+| Offline editing + automatic merge | Local `y-indexeddb` hydration before WS connect + Yjs CRDT (`Y.Text` prefix/suffix diffing, per-field `Y.Map`) (`src/sync/provider.ts`, `src/doc/api.ts`) | [tests/sync.test.ts](file:///home/maries/Development/vit-hackthon/syncforge/tests/sync.test.ts) |
+| Concurrent edit resolution + proof | Deterministic FNV-1a board hash (`src/doc/hash.ts`) + Proof Panel (`src/ui/proof-panel.ts`) + same-note/same-box CRDT convergence | [tests/sync.test.ts](file:///home/maries/Development/vit-hackthon/syncforge/tests/sync.test.ts) |
+| Per-user undo after reconnect | `doc.transact(..., localOrigin)` tracked exclusively by `Y.UndoManager` (`src/doc/undo.ts`) | [tests/sync.test.ts](file:///home/maries/Development/vit-hackthon/syncforge/tests/sync.test.ts) |
+| Ad Hoc / zero-internet sync | `BroadcastChannel` tabs, LAN Host WS + QR (`npm run host`, `server/host.ts`), WebRTC `DataChannel` (`iceServers: []`) (`src/sync/adhocProvider.ts`) | [tests/adhoc.test.ts](file:///home/maries/Development/vit-hackthon/syncforge/tests/adhoc.test.ts) |
+| Multi-user rooms & invite flow | Empty local default + `?room=` URL rooms, pending draft transfer, active rooms probe (`src/ui/room-modal.ts`) | [tests/room.test.ts](file:///home/maries/Development/vit-hackthon/syncforge/tests/room.test.ts) |
+
+---
+
 ## Quick Start
 
 ### Prerequisites

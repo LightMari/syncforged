@@ -1,6 +1,11 @@
+/**
+ * Per-user Yjs UndoManager wrapper and global undo/redo keyboard shortcuts.
+ */
 import * as Y from 'yjs';
-import { doc, localOrigin, objects, order, type LocalOrigin, type YObjectMap } from './schema.ts';
+import { UNDO_CAPTURE_TIMEOUT_MS } from '../constants.ts';
+import { localOrigin, objects, order, type LocalOrigin, type YObjectMap } from './schema.ts';
 
+/** Controller for per-user undo/redo stacks and change subscriptions. */
 export interface UndoController {
   manager: Y.UndoManager;
   undo(): boolean;
@@ -12,6 +17,7 @@ export interface UndoController {
   destroy(): void;
 }
 
+/** Creates an isolated `UndoController` tracking only transactions tagged with `origin`. */
 export function createBoardUndoManager(
   objectsMap: Y.Map<YObjectMap>,
   orderArr: Y.Array<string>,
@@ -19,7 +25,7 @@ export function createBoardUndoManager(
 ): UndoController {
   const manager = new Y.UndoManager([objectsMap, orderArr], {
     trackedOrigins: new Set([origin]),
-    captureTimeout: 500,
+    captureTimeout: UNDO_CAPTURE_TIMEOUT_MS,
   });
 
   const listeners = new Set<() => void>();
@@ -62,43 +68,46 @@ export function createBoardUndoManager(
   };
 }
 
+/** Default singleton undo controller for the active local board session. */
 export const undoController: UndoController = createBoardUndoManager(objects, order, localOrigin);
 
+/** Flushes the current undo capture window so the next edit creates a distinct undo step. */
 export function stopUndoCapture(): void {
   undoController.stopCapturing();
 }
 
+function shouldHandleUndoShortcut(target: EventTarget | null): boolean {
+  if (target instanceof HTMLInputElement) return false;
+  if (!(target instanceof HTMLElement)) return true;
+
+  // For note textarea, intercept Ctrl/Cmd+Z so Y.UndoManager handles CRDT text undo cleanly
+  const isNoteEditor =
+    target instanceof HTMLTextAreaElement && target.classList.contains('sf-note-editor');
+  if (isNoteEditor) return true;
+
+  return target.tagName !== 'TEXTAREA' && !target.isContentEditable;
+}
+
+function resolveUndoAction(e: KeyboardEvent): 'undo' | 'redo' | null {
+  const key = e.key.toLowerCase();
+  if (key === 'z' && !e.shiftKey) return 'undo';
+  if ((key === 'z' && e.shiftKey) || (key === 'y' && !e.shiftKey)) return 'redo';
+  return null;
+}
+
+/** Binds `Ctrl/Cmd+Z` and `Ctrl/Cmd+Shift+Z` / `Ctrl/Cmd+Y` globally in capture phase. */
 export function bindUndoShortcuts(controller: UndoController = undoController): () => void {
   function onKeyDown(e: KeyboardEvent): void {
-    const mod = e.ctrlKey || e.metaKey;
-    if (!mod || e.altKey) return;
+    if (!(e.ctrlKey || e.metaKey) || e.altKey) return;
+    if (!shouldHandleUndoShortcut(e.target)) return;
 
-    const target = e.target;
-    const isInput = target instanceof HTMLInputElement;
-    if (isInput) return;
-
-    // For note textarea, intercept Ctrl/Cmd+Z so Y.UndoManager handles CRDT text undo cleanly
-    const isNoteEditor =
-      target instanceof HTMLTextAreaElement && target.classList.contains('sf-note-editor');
-    const isOtherEditable =
-      target instanceof HTMLElement &&
-      !isNoteEditor &&
-      (target.tagName === 'TEXTAREA' || target.isContentEditable);
-    if (isOtherEditable) return;
-
-    const key = e.key.toLowerCase();
-    if (key === 'z' && !e.shiftKey) {
-      e.preventDefault();
-      controller.undo();
-    } else if ((key === 'z' && e.shiftKey) || (key === 'y' && !e.shiftKey)) {
-      e.preventDefault();
-      controller.redo();
-    }
+    const action = resolveUndoAction(e);
+    if (!action) return;
+    e.preventDefault();
+    if (action === 'undo') controller.undo();
+    else controller.redo();
   }
 
   window.addEventListener('keydown', onKeyDown, { capture: true });
   return () => window.removeEventListener('keydown', onKeyDown, { capture: true });
 }
-
-// Keep doc import referenced cleanly for callers inspecting undo origin consistency
-export { doc };

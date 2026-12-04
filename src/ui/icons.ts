@@ -36,7 +36,7 @@ import {
 
 const iconHtmlCache = new Map<string, string>();
 
-export function iconHtml(node: IconNode, name: string, size = 16): string {
+function iconHtml(node: IconNode, name: string, size = 16): string {
   const key = `${name}:${size}`;
   const cached = iconHtmlCache.get(key);
   if (cached) return cached;

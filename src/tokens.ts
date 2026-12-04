@@ -38,7 +38,7 @@ export interface ThemePalette {
   snapGuideNum: number;
 }
 
-export const LIGHT_THEME: ThemePalette = {
+const LIGHT_THEME: ThemePalette = {
   bgCanvas: '#FAFAFA',
   bgCanvasNum: 0xfafafa,
   surface: '#FFFFFF',
@@ -76,7 +76,7 @@ export const LIGHT_THEME: ThemePalette = {
   snapGuideNum: 0x2563eb,
 };
 
-export const DARK_THEME: ThemePalette = {
+const DARK_THEME: ThemePalette = {
   bgCanvas: '#141415',
   bgCanvasNum: 0x141415,
   surface: '#19191B',
@@ -114,15 +114,6 @@ export const DARK_THEME: ThemePalette = {
   snapGuideNum: 0x3b82f6,
 };
 
-export const NOTE_PALETTE_SWATCHES = [
-  { hex: '#FEF3C7', name: 'Butter' },
-  { hex: '#DBEAFE', name: 'Sky' },
-  { hex: '#DCFCE7', name: 'Sage' },
-  { hex: '#FCE7F3', name: 'Rose' },
-  { hex: '#EDE9FE', name: 'Lilac' },
-  { hex: '#FFFFFF', name: 'Paper' },
-] as const;
-
 export const COLLABORATOR_PALETTE = [
   '#2563EB',
   '#0D9488',
@@ -132,24 +123,6 @@ export const COLLABORATOR_PALETTE = [
   '#0284C7',
 ] as const;
 
-export const UI_FONT_FAMILY =
-  '"Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif';
-
-export const MONO_FONT_FAMILY =
-  'ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace';
-
-export const MOTION_EASING = 'cubic-bezier(0.22, 1, 0.36, 1)';
-
-let activeTheme: ThemeMode = 'light';
-
-export function getActiveThemeMode(): ThemeMode {
-  return activeTheme;
-}
-
-export function getThemeTokens(mode: ThemeMode = activeTheme): ThemePalette {
+export function getThemeTokens(mode: ThemeMode = 'light'): ThemePalette {
   return mode === 'dark' ? DARK_THEME : LIGHT_THEME;
-}
-
-export function setActiveThemeMode(mode: ThemeMode): void {
-  activeTheme = mode;
 }
