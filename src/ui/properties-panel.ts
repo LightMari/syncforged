@@ -13,6 +13,7 @@ import { objects, type CanvasObjectSnapshot, type TextAlign } from '../doc/schem
 import type { CanvasApp } from '../render/app.ts';
 import type { SceneController } from '../render/scene.ts';
 import type { ToolManager } from '../tools/manager.ts';
+import { ICONS } from './icons.ts';
 
 export interface PropertiesPanelHandle {
   refresh(): void;
@@ -169,14 +170,14 @@ export function createPropertiesPanel(
       <div class="sf-prop-section" data-section="align" style="display:none">
         <div class="sf-prop-label">Align &amp; Distribute</div>
         <div class="sf-align-grid">
-          <button type="button" class="sf-align-btn" data-align-op="left" title="Align Left">⫷</button>
-          <button type="button" class="sf-align-btn" data-align-op="center" title="Align Center">⫶</button>
-          <button type="button" class="sf-align-btn" data-align-op="right" title="Align Right">⫸</button>
-          <button type="button" class="sf-align-btn" data-align-op="top" title="Align Top">⊤</button>
-          <button type="button" class="sf-align-btn" data-align-op="middle" title="Align Middle">⊟</button>
-          <button type="button" class="sf-align-btn" data-align-op="bottom" title="Align Bottom">⊥</button>
-          <button type="button" class="sf-align-btn" data-dist="x" title="Distribute Horizontally">⇔</button>
-          <button type="button" class="sf-align-btn" data-dist="y" title="Distribute Vertically">⇕</button>
+          <button type="button" class="sf-align-btn" data-align-op="left" title="Align left" aria-label="Align left">${ICONS.alignLeft()}</button>
+          <button type="button" class="sf-align-btn" data-align-op="center" title="Align center" aria-label="Align center">${ICONS.alignCenter()}</button>
+          <button type="button" class="sf-align-btn" data-align-op="right" title="Align right" aria-label="Align right">${ICONS.alignRight()}</button>
+          <button type="button" class="sf-align-btn" data-align-op="top" title="Align top" aria-label="Align top">${ICONS.alignTop()}</button>
+          <button type="button" class="sf-align-btn" data-align-op="middle" title="Align middle" aria-label="Align middle">${ICONS.alignMiddle()}</button>
+          <button type="button" class="sf-align-btn" data-align-op="bottom" title="Align bottom" aria-label="Align bottom">${ICONS.alignBottom()}</button>
+          <button type="button" class="sf-align-btn" data-dist="x" title="Distribute horizontally" aria-label="Distribute horizontally">${ICONS.distX()}</button>
+          <button type="button" class="sf-align-btn" data-dist="y" title="Distribute vertically" aria-label="Distribute vertically">${ICONS.distY()}</button>
         </div>
       </div>
 

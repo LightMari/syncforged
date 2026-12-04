@@ -1,11 +1,11 @@
 # STATUS (agents update this after every task)
 
 ## RESUME POINT
-- **Last finished task:** U6 — Compacted bottom dock into 36×36 icon buttons with corner keycaps so `Layers` (`240px`) and `Properties` (`256px`) extend cleanly to `bottom: 16px`, removed bordered floating card from empty canvas, and upgraded collaborator dots in `user-list.ts` to stacked `20px` initialed avatars.
-- **Task in progress:** U7 — Details pass (nested corner radii `outer − padding`, accessible keyboard `:focus-visible` rings, consistent control radii and table/row states).
-- **Files touched in Ad Hoc / Unslop:** `src/tokens.ts`, `src/style.css`, `src/ui/user-list.ts`, `STATUS.md`.
+- **Last finished task:** U7 — Replaced align/distribute dingbats in `properties-panel.ts` with Lucide `14px` `1.5px`-stroke align icons, added `:focus-visible` keyboard focus rings (`2px solid var(--sf-accent)`), tactile keycap bevels in `empty-hint`, and consistent nested radii (`16px` / `12px` / `8px` / `4px`).
+- **Task in progress:** U8 — Motion pass, README attribution for `@heydamir`'s `unslop` repo (CC BY 4.0), live two-window verification, visual screenshot review, and 500-object FPS benchmark.
+- **Files touched in Ad Hoc / Unslop:** `src/ui/icons.ts`, `src/ui/properties-panel.ts`, `src/style.css`, `STATUS.md`.
 - **Known bugs:** None observed.
-- **Next 3 tasks:** U7 (Details), U8 (Motion, README `@heydamir` credit, full two-window verification & 500-obj FPS benchmark).
+- **Next 3 tasks:** U8 (Motion + `@heydamir` credit + two-window & 500-obj FPS verification).
 
 ## Task Table
 
