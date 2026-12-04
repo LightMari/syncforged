@@ -22,7 +22,7 @@ interface FlatLayerRow {
   orderIndex: number;
 }
 
-const ROW_HEIGHT = 30;
+const ROW_HEIGHT = 32;
 
 function typeGlyph(type: ShapeType): string {
   switch (type) {

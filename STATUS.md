@@ -1,11 +1,11 @@
 # STATUS (agents update this after every task)
 
 ## RESUME POINT
-- **Last finished task:** H6 — Added `tests/adhoc.test.ts` (4/4 passing), updated `src/sync/adhocProvider.ts` bidirectional SyncStep1 reply handshake, updated `TESTING.md`, `ADHOC_MODE.md`, `README.md`, and `STATUS.md`; Ad Hoc Mode (H1–H6) is complete and verified.
-- **Task in progress:** None — Ad Hoc Mode milestone complete.
-- **Files touched in Ad Hoc Mode:** `package.json`, `package-lock.json`, `server/ws-core.ts`, `server/index.ts`, `server/host.ts`, `src/sync/transport/types.ts`, `src/sync/transport/websocket.ts`, `src/sync/transport/broadcast.ts`, `src/sync/transport/webrtc.ts`, `src/sync/adhocProvider.ts`, `src/ui/status-bar.ts`, `src/ui/adhocPanel.ts`, `src/style.css`, `src/main.ts`, `tests/adhoc.test.ts`, `TESTING.md`, `ADHOC_MODE.md`, `README.md`, `STATUS.md`.
+- **Last finished task:** U1 — Created `src/tokens.ts` shared DOM/Pixi design tokens (`LIGHT_THEME` default `#FAFAFA`/`#FFFFFF`/`#2563EB`, `DARK_THEME`, `NOTE_PALETTE_SWATCHES`, `COLLABORATOR_PALETTE`), installed `lucide` & `@fontsource/inter`, normalized CSS & `layers-panel.ts` spacing/borders to the 4px grid (`ROW_HEIGHT = 32`, `1px` borders).
+- **Task in progress:** U2 — Color pass (apply light neutral graphite ramp + cobalt accent across `style.css` and PixiJS chrome, remove all blurs/glows/neon shadows).
+- **Files touched in Ad Hoc / Unslop:** `src/tokens.ts`, `src/style.css`, `src/ui/layers-panel.ts`, `package.json`, `package-lock.json`, `STATUS.md`.
 - **Known bugs:** None observed.
-- **Next 3 tasks:** Optional hardware verification on physical phone hotspot + demo rehearsal.
+- **Next 3 tasks:** U2 (Color), U3 (Icons), U4 (Copy) → U8 (Motion & FPS verification).
 
 ## Task Table
 
