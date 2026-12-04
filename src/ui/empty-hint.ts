@@ -28,7 +28,7 @@ export function createEmptyHint(
     : '';
   el.innerHTML = `
     <div class="sf-empty-card">
-      <h1 class="sf-empty-title">Empty canvas</h1>
+      <h2 class="sf-empty-title">Empty canvas</h2>
       <p class="sf-empty-sub">
         Pick a tool below — <kbd>N</kbd> Note, <kbd>R</kbd> Rect, <kbd>A</kbd> Arrow, <kbd>P</kbd> Pen
       </p>

@@ -88,8 +88,12 @@ function wireAdhocActionsDom(opts: {
     onConnectLan: connectLan,
     onSwitchTab: (tab) => {
       state.activeTab = tab;
-      for (const b of panel.querySelectorAll<HTMLButtonElement>('[data-tab]'))
-        b.classList.toggle('is-active', b.dataset.tab === tab);
+      for (const b of panel.querySelectorAll<HTMLButtonElement>('[data-tab]')) {
+        const active = b.dataset.tab === tab;
+        b.classList.toggle('is-active', active);
+        b.setAttribute('aria-selected', active ? 'true' : 'false');
+        b.tabIndex = active ? 0 : -1;
+      }
       for (const p of panel.querySelectorAll<HTMLElement>('[data-pane]'))
         p.style.display = p.dataset.pane === tab ? 'block' : 'none';
       if (tab === 'host') void probeHost(false);

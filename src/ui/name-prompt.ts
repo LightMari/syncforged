@@ -1,5 +1,6 @@
 import { MAX_DISPLAY_NAME_LENGTH } from '../constants.ts';
 import { qsButton, qsInput } from './dom.ts';
+import { createModalFocusTrap } from './modal-a11y.ts';
 
 const STORAGE_KEY = 'syncforge:username';
 
@@ -31,8 +32,11 @@ function buildNameModal(): {
 
   const card = document.createElement('form');
   card.className = 'sf-modal-card';
+  card.setAttribute('role', 'dialog');
+  card.setAttribute('aria-modal', 'true');
+  card.setAttribute('aria-labelledby', 'sf-name-modal-title');
   card.innerHTML = `
-    <h2 class="sf-modal-title">Display name</h2>
+    <h2 id="sf-name-modal-title" class="sf-modal-title">Display name</h2>
     <p class="sf-modal-desc">Shown on your notes and live cursor</p>
     <input class="sf-modal-input" type="text" maxlength="${MAX_DISPLAY_NAME_LENGTH}" placeholder="Your name" required aria-label="Display name" />
     <div class="sf-modal-actions">
@@ -69,12 +73,18 @@ export function createUserNameController(
   };
   const close = (): void => {
     backdrop.style.display = 'none';
+    focusTrap.deactivate();
   };
+  const focusTrap = createModalFocusTrap({
+    container: card,
+    isOpen: () => backdrop.style.display !== 'none',
+    onRequestClose: close,
+  });
   const prompt = (force = false): void => {
     if (!force && stored.length > 0) return;
     input.value = stored || '';
     backdrop.style.display = 'flex';
-    requestAnimationFrame(() => input.focus());
+    focusTrap.activate(input);
   };
 
   card.addEventListener('submit', (e) => {
@@ -96,6 +106,6 @@ export function createUserNameController(
     setName,
     prompt,
     onChange: (l) => (listeners.add(l), () => listeners.delete(l)),
-    destroy: () => backdrop.remove(),
+    destroy: () => (focusTrap.destroy(), backdrop.remove()),
   };
 }

@@ -19,6 +19,7 @@ import { createPropertiesPanel } from './ui/properties-panel.ts';
 import { createLayersPanel } from './ui/layers-panel.ts';
 import { createAdhocPanel, type AdhocPanelHandle } from './ui/adhocPanel.ts';
 import { setupImageDrop } from './ui/drop-image.ts';
+import { announceLive, mountLiveAnnouncer } from './ui/live-region.ts';
 import { createSyncProvider, type SyncController } from './sync/provider.ts';
 import { createAdhocProvider, type AdhocProvider } from './sync/adhocProvider.ts';
 import { startBroadcastAdhoc } from './sync/transport/broadcast.ts';
@@ -53,12 +54,20 @@ function wireSyncStatusBar(
   statusBar: StatusBarHandle
 ): void {
   statusBar.setManagedBySync(true);
+  let prevStatus = '';
+  let prevPeerCount = -1;
   sync.onStatusChange((status) => {
     statusBar.setConnectionStatus(status);
     statusBar.setOfflineMode(sync.isManuallyOffline());
+    if (prevStatus && prevStatus !== status) announceLive(`Sync status: ${status}`);
+    prevStatus = status;
   });
   adhoc.onStateChange((state) => {
     statusBar.setAdhocInfo({ active: state.mode !== 'offline', peerCount: state.connectedCount });
+    if (prevPeerCount !== -1 && prevPeerCount !== state.connectedCount) {
+      announceLive(`Ad Hoc peers connected: ${state.connectedCount}`);
+    }
+    prevPeerCount = state.connectedCount;
   });
   statusBar.onToggleOffline((wantOffline) => {
     if (wantOffline) sync.goOffline();
@@ -71,6 +80,7 @@ function exposeDebugHandle(api: DebugApi): void {
 }
 
 function exposePanelsAndHints(opts: {
+  mainEl: HTMLElement;
   roomId: string;
   hasExplicitRoom: boolean;
   canvasApp: CanvasApp;
@@ -84,6 +94,7 @@ function exposePanelsAndHints(opts: {
   getUserName: () => string;
 }) {
   const {
+    mainEl,
     roomId,
     hasExplicitRoom,
     canvasApp,
@@ -107,22 +118,23 @@ function exposePanelsAndHints(opts: {
   statusBar.onAdhocClick(() => adhocPanel.toggle());
   mountWebRTCP2PPanel(adhocPanel.getP2PContainer(), adhoc, getUserName);
 
-  createUserList(document.body, statusBar.getRightGroupElement(), awareness, {
+  createUserList(mainEl, statusBar.getRightGroupElement(), awareness, {
     roomId,
     onCopyInvite: (btn) => roomModal.copyInviteLink(btn),
     onManageRoom: () => roomModal.open(),
   });
-  createEmptyHint(document.body, scene, {
+  createEmptyHint(mainEl, scene, {
     hasRoom: hasExplicitRoom,
     onCreateRoom: () => roomModal.createRoom(),
     onOpenRooms: () => roomModal.open('join'),
   });
-  setupImageDrop({ overlayParent: document.body, canvasApp, scene, toolManager, getUserName });
+  setupImageDrop({ overlayParent: mainEl, canvasApp, scene, toolManager, getUserName });
   if (!hasExplicitRoom) roomModal.open('create');
   return adhocPanel;
 }
 
 function setupRoomAndAwareness(opts: {
+  mainEl: HTMLElement;
   roomId: string;
   hasExplicitRoom: boolean;
   canvasApp: CanvasApp;
@@ -133,6 +145,7 @@ function setupRoomAndAwareness(opts: {
   statusBar: StatusBarHandle;
 }) {
   const {
+    mainEl,
     roomId,
     hasExplicitRoom,
     canvasApp,
@@ -155,7 +168,7 @@ function setupRoomAndAwareness(opts: {
   userController.onChange((name) => awareness.setLocalName(name));
   toolManager.onSelectionChange((ids) => awareness.setLocalSelection(ids));
 
-  const roomModal = createRoomModal(document.body, roomId, sync.wsUrl);
+  const roomModal = createRoomModal(mainEl, roomId, sync.wsUrl);
   statusBar.onRoomClick(() => roomModal.open());
   statusBar.onCreateRoomClick(() =>
     hasExplicitRoom ? roomModal.open('create') : roomModal.createRoom()
@@ -164,6 +177,7 @@ function setupRoomAndAwareness(opts: {
 }
 
 interface MountPanelsOpts {
+  mainEl: HTMLElement;
   roomId: string;
   hasExplicitRoom: boolean;
   canvasApp: CanvasApp;
@@ -205,6 +219,8 @@ function mountPanelsAndRooms(opts: MountPanelsOpts): void {
 async function bootstrap(): Promise<void> {
   const host = document.querySelector<HTMLDivElement>('#app');
   if (!host) throw new Error('#app mount element missing');
+  const mainEl = document.querySelector<HTMLElement>('#main-content') ?? document.body;
+  mountLiveAnnouncer(mainEl);
 
   const roomId = new URLSearchParams(window.location.search).get('room')?.trim() ?? '';
   const hasExplicitRoom = roomId.length > 0;
@@ -218,8 +234,8 @@ async function bootstrap(): Promise<void> {
 
   const scene = createSceneController(canvasApp);
   scene.syncNow();
-  const noteEditor = createNoteTextEditor(document.body, canvasApp, scene);
-  const userController = createUserNameController(document.body, { autoPrompt: hasExplicitRoom });
+  const noteEditor = createNoteTextEditor(mainEl, canvasApp, scene);
+  const userController = createUserNameController(mainEl, { autoPrompt: hasExplicitRoom });
 
   const toolManager = createToolManager({
     canvasApp,
@@ -229,13 +245,14 @@ async function bootstrap(): Promise<void> {
     openNoteEditor: (id) => noteEditor.open(id),
     closeNoteEditor: () => noteEditor.close(),
   });
-  const toolbar = createToolbar(document.body, toolManager, undoController);
+  const toolbar = createToolbar(mainEl, toolManager, undoController);
   createColorPalette(toolbar.element, toolManager);
   bindUndoShortcuts(undoController);
   createPropertiesPanel(document.body, toolManager, canvasApp, scene);
   createLayersPanel(document.body, toolManager);
 
   mountPanelsAndRooms({
+    mainEl,
     roomId,
     hasExplicitRoom,
     canvasApp,

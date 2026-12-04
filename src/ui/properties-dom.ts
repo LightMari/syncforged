@@ -69,24 +69,24 @@ function buildStyleSectionsHtml(): string {
       <div class="sf-prop-section">
         <div class="sf-prop-label">Opacity</div>
         <div class="sf-prop-row">
-          <input type="range" class="sf-range" min="0" max="100" step="1" data-field="opacity-range" />
-          <label class="sf-num-field sf-num-compact"><input type="number" min="0" max="100" step="1" data-field="opacity" /><span>%</span></label>
+          <input type="range" class="sf-range" min="0" max="100" step="1" data-field="opacity-range" aria-label="Opacity percentage slider" />
+          <label class="sf-num-field sf-num-compact"><input type="number" min="0" max="100" step="1" data-field="opacity" aria-label="Opacity percentage" /><span>%</span></label>
         </div>
       </div>
       <div class="sf-prop-section" data-section="fill">
         <div class="sf-prop-label-row"><span class="sf-prop-label">Fill</span><button type="button" class="sf-mini-btn" data-action="clear-fill">None</button></div>
         <div class="sf-color-row">
-          <input type="color" class="sf-color-picker" data-field="fill-picker" />
-          <input type="text" class="sf-prop-input sf-hex-input" data-field="fill" placeholder="#FEF3C7 or none" />
+          <input type="color" class="sf-color-picker" data-field="fill-picker" aria-label="Fill color picker" />
+          <input type="text" class="sf-prop-input sf-hex-input" data-field="fill" placeholder="#FEF3C7 or none" aria-label="Fill hex color" />
         </div>
         <div class="sf-mini-swatches" data-role="fill-swatches"></div>
       </div>
       <div class="sf-prop-section">
         <div class="sf-prop-label-row"><span class="sf-prop-label">Stroke</span><button type="button" class="sf-mini-btn" data-action="clear-stroke">None</button></div>
         <div class="sf-color-row">
-          <input type="color" class="sf-color-picker" data-field="stroke-picker" />
-          <input type="text" class="sf-prop-input sf-hex-input" data-field="stroke" placeholder="#2563EB or none" />
-          <label class="sf-num-field sf-num-w"><input type="number" min="0" max="40" step="0.5" data-field="strokeWidth" /></label>
+          <input type="color" class="sf-color-picker" data-field="stroke-picker" aria-label="Stroke color picker" />
+          <input type="text" class="sf-prop-input sf-hex-input" data-field="stroke" placeholder="#2563EB or none" aria-label="Stroke hex color" />
+          <label class="sf-num-field sf-num-w"><input type="number" min="0" max="40" step="0.5" data-field="strokeWidth" aria-label="Stroke width" /></label>
         </div>
       </div>`;
 }
@@ -97,7 +97,7 @@ function buildFooterSectionsHtml(): string {
         <div class="sf-prop-label">Typography</div>
         <div class="sf-prop-grid-2">
           <label class="sf-num-field"><span>Size</span><input type="number" min="8" max="160" step="1" data-field="fontSize" /></label>
-          <select class="sf-prop-select" data-field="fontWeight"><option value="400">Regular</option><option value="500">Medium</option><option value="600">Semibold</option><option value="700">Bold</option></select>
+          <select class="sf-prop-select" data-field="fontWeight" aria-label="Font weight"><option value="400">Regular</option><option value="500">Medium</option><option value="600">Semibold</option><option value="700">Bold</option></select>
         </div>
         <div class="sf-align-row"><button type="button" class="sf-align-btn" data-align="left">Left</button><button type="button" class="sf-align-btn" data-align="center">Center</button><button type="button" class="sf-align-btn" data-align="right">Right</button></div>
       </div>
@@ -131,7 +131,7 @@ export function buildPropertiesPanelHtml(): string {
     <div class="sf-panel-head"><span class="sf-panel-title">Properties</span><span class="sf-panel-badge" data-role="sel-badge">None</span></div>
     <div class="sf-panel-empty" data-role="empty">Select a layer or shape to edit layout, colors, and typography</div>
     <div class="sf-prop-body" data-role="body" style="display:none">
-      <div class="sf-prop-section"><div class="sf-prop-row"><input type="text" class="sf-prop-input sf-prop-name" data-field="name" placeholder="Layer name" /></div></div>
+      <div class="sf-prop-section"><div class="sf-prop-row"><input type="text" class="sf-prop-input sf-prop-name" data-field="name" placeholder="Layer name" aria-label="Layer name" /></div></div>
       <div class="sf-prop-section">
         <div class="sf-prop-label">Layout</div>
         <div class="sf-prop-grid-2">

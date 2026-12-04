@@ -1,5 +1,6 @@
 import { qs, qsButton, qsInput } from './dom.ts';
 import { ICONS } from './icons.ts';
+import { createModalFocusTrap } from './modal-a11y.ts';
 import {
   applyPendingRoomDraft,
   buildRoomUrl,
@@ -30,7 +31,7 @@ function buildModalHtml(hasRoom: boolean): string {
     : 'Start in an empty canvas, create a shared room, or join an existing room';
   return `
     <div class="sf-room-modal-head">
-      <div><h2 class="sf-modal-title">${hasRoom ? 'Rooms' : 'Start or join a room'}</h2><p class="sf-room-sub">${sub}</p></div>
+      <div><h2 id="sf-room-modal-title" class="sf-modal-title">${hasRoom ? 'Rooms' : 'Start or join a room'}</h2><p class="sf-room-sub">${sub}</p></div>
       <button type="button" class="sf-proof-close" data-action="close" aria-label="Close">${ICONS.close()}</button>
     </div>
     <div class="sf-room-section" data-section="invite"${hasRoom ? '' : ' style="display:none"'}>
@@ -235,6 +236,22 @@ function bindRoomModalEvents(opts: {
   );
 }
 
+function buildRoomDialogDom(host: HTMLElement, hasRoom: boolean) {
+  const backdrop = document.createElement('div');
+  backdrop.className = 'sf-modal-backdrop';
+  backdrop.dataset.role = 'room-modal';
+  backdrop.style.display = 'none';
+  const card = document.createElement('div');
+  card.className = 'sf-modal-card sf-room-modal-card';
+  card.setAttribute('role', 'dialog');
+  card.setAttribute('aria-modal', 'true');
+  card.setAttribute('aria-labelledby', 'sf-room-modal-title');
+  card.innerHTML = buildModalHtml(hasRoom);
+  backdrop.appendChild(card);
+  host.appendChild(backdrop);
+  return { backdrop, card, dom: queryRoomDom(card) };
+}
+
 export function createRoomModal(
   host: HTMLElement,
   currentRoom: string,
@@ -243,17 +260,7 @@ export function createRoomModal(
   const hasRoom = currentRoom.trim().length > 0;
   if (hasRoom) saveRecentRoom(currentRoom);
 
-  const backdrop = document.createElement('div');
-  backdrop.className = 'sf-modal-backdrop';
-  backdrop.dataset.role = 'room-modal';
-  backdrop.style.display = 'none';
-  const card = document.createElement('div');
-  card.className = 'sf-modal-card sf-room-modal-card';
-  card.innerHTML = buildModalHtml(hasRoom);
-  backdrop.appendChild(card);
-  host.appendChild(backdrop);
-
-  const dom = queryRoomDom(card);
+  const { backdrop, card, dom } = buildRoomDialogDom(host, hasRoom);
   if (hasRoom) dom.inviteUrlEl.textContent = buildRoomUrl(currentRoom);
   const { goToRoom, createRoom, copyInviteLink } = buildNavigation(
     currentRoom,
@@ -262,7 +269,13 @@ export function createRoomModal(
   );
   const close = (): void => {
     backdrop.style.display = 'none';
+    focusTrap.deactivate();
   };
+  const focusTrap = createModalFocusTrap({
+    container: card,
+    isOpen: () => backdrop.style.display !== 'none',
+    onRequestClose: close,
+  });
   const open = (focus?: 'create' | 'join'): void => {
     dom.joinError.textContent = dom.joinInput.value = dom.createInput.value = '';
     if (hasRoom) dom.inviteUrlEl.textContent = buildRoomUrl(currentRoom);
@@ -271,7 +284,7 @@ export function createRoomModal(
     backdrop.style.display = 'flex';
     const target =
       focus === 'join' || (hasRoom && focus !== 'create') ? dom.joinInput : dom.createInput;
-    requestAnimationFrame(() => target.focus());
+    focusTrap.activate(target);
   };
   bindRoomModalEvents({
     dom,
@@ -290,6 +303,6 @@ export function createRoomModal(
     createRoom,
     getInviteUrl: (room = currentRoom) => (room ? buildRoomUrl(room) : window.location.href),
     copyInviteLink,
-    destroy: () => backdrop.remove(),
+    destroy: () => (focusTrap.destroy(), backdrop.remove()),
   };
 }

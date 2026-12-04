@@ -184,6 +184,7 @@ export function createPropertiesPanel(
       btn.className = 'sf-mini-swatch';
       btn.style.backgroundColor = hex;
       btn.title = hex;
+      btn.setAttribute('aria-label', `Fill color ${hex}`);
       btn.addEventListener('click', () => {
         const ids = toolManager.getSelectedIds();
         if (ids.length === 0) return;

@@ -1,10 +1,10 @@
 # STATUS (agents update this after every task)
 
 ## RESUME POINT
-- **Last finished task:** Q2 — Fixed all 222 ESLint strict/complexity errors (`--max-warnings 0`), enabled `noUncheckedIndexedAccess` (`tsc --noEmit` 0 errors), removed unused `@y/websocket-server` and dead exports (`knip` 0 issues), reduced `jscpd src` duplication to `2.17%`, resolved 1 type cycle (`madge` 0 circular deps across 80 files), extracted shared `src/constants.ts`, `draw-factory.ts`, `select-*.ts`, `scene-reconcile.ts`, UI helpers, added JSDoc across `src/doc/` and `src/sync/`, formatted all files with Prettier, and added Problem->Feature->Test table to `README.md`.
-- **Task in progress:** Ready for Q3 (Accessibility fixes -> `@axe-core/playwright` 0 violations).
-- **Files touched in Q2:** `tsconfig.json`, `package.json`, `package-lock.json`, `knip.json`, `src/constants.ts`, `src/tokens.ts`, `src/main.ts`, `server/{host,ws-core}.ts`, `src/doc/*.ts`, `src/sync/**/*.ts`, `src/render/**/*.ts`, `src/tools/*.ts`, `src/ui/*.ts`, `README.md`, `STATUS.md`.
-- **Next 3 tasks:** Q3 (Accessibility -> 0 axe violations, landmarks, contrast, keyboard/focus trap), Q4 (Security hardening + CSP + server caps + `SECURITY.md`), Q5 (Vitest coverage thresholds + E2E scenario + `fast-check` + CI).
+- **Last finished task:** Q3 — Fixed all Playwright `@axe-core/playwright` violations (`0` violations across startup popup, active workspace with open Proof + Ad Hoc panels + populated objects in light AND dark modes): added skip link + `<main id="main-content">` landmark wrap in `index.html`, persistent `<h1>` in status bar, valid `<div role="toolbar">` + roving-tabindex Left/Right/Home/End keys, proper ARIA tabs (`role="tab"`, `aria-selected`, `role="tabpanel"`), modal focus trap + Esc + focus restore (`src/ui/modal-a11y.ts`), `role="status"` + polite live announcer (`src/ui/live-region.ts`), accessible `role="tree"` Layers panel keyboard select & Alt+Up/Down reorder, WCAG contrast `>=4.5:1` in light & dark modes, target sizes `>=24px`, form `aria-label`s, and `@media (prefers-reduced-motion: reduce)`.
+- **Task in progress:** Ready for Q4 (Security hardening).
+- **Files touched in Q3:** `index.html`, `src/style.css`, `src/tokens.ts`, `src/main.ts`, `src/ui/{live-region,modal-a11y,toolbar,palette,status-bar,room-modal,name-prompt,properties-dom,properties-panel,layers-panel,layers-tree,adhoc-dom,adhocPanel,empty-hint}.ts`, `e2e/axe.spec.ts`, `STATUS.md`.
+- **Next 3 tasks:** Q4 (Security hardening + CSP + server caps + `SECURITY.md`), Q5 (Vitest coverage thresholds + E2E scenario + `fast-check` + CI), Q6 (FPS/bundle regression guard + final `npm run verify`).
 
 ## Task Table
 
@@ -26,6 +26,7 @@
 | D1 | Antigravity | done | Deploy prep (`DEPLOY.md` Section 1): `start` script + `tsx` in `dependencies`, `/health`, `.env.example`, `VITE_WS_URL` normalization, `npm run build && npm run preview` verified, `README.md` Deploy section |
 | Q1 | Antigravity | done | Hardening baseline tooling (`eslint`, `prettier`, `knip`, `jscpd`, `madge`, `@vitest/coverage-v8`, `@playwright/test`, `@axe-core/playwright`, `fast-check`) & baseline measurements recorded |
 | Q2 | Antigravity | done | ESLint 0 errors, `tsc` `noUncheckedIndexedAccess` 0 errors, `knip` 0 issues, `jscpd` 2.17%, `madge` 0 cycles, Prettier clean, JSDoc on `src/doc` & `src/sync`, `README.md` Problem->Feature->Test table |
+| Q3 | Antigravity | done | 0 `@axe-core/playwright` violations across light/dark views & panels, landmarks, roving-tabindex toolbar, modal focus trap, live region, ARIA Layers tree, WCAG contrast `>=4.5:1`, `prefers-reduced-motion` |
 
 ## Measured results (fill with real numbers only)
 - FPS @100 / 500 / 1000 objects (pre-Figma O8): `10.7` / `10.9` / `11.2` avg FPS while panning continuously in headless Chrome (empty 0-obj baseline: `11.1` FPS; culled visible `48/100`, `42/500`, `48/1000`).

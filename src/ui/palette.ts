@@ -35,6 +35,7 @@ export function createColorPalette(
     btn.style.backgroundColor = swatch.hex;
     btn.title = swatch.name;
     btn.setAttribute('aria-label', `Color ${swatch.name}`);
+    btn.tabIndex = -1;
     btn.addEventListener('click', () => {
       toolManager.setActiveColor(swatch.hex);
       const selectedIds = toolManager.getSelectedIds();

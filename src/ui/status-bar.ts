@@ -33,7 +33,7 @@ function buildStatusBarDom(host: HTMLElement, roomId: string) {
   const leftGroup = document.createElement('div');
   leftGroup.className = 'sf-pill sf-topbar-left';
   leftGroup.innerHTML = `
-    <span class="sf-brand"><span class="sf-brand-dot"></span>SyncForge</span>
+    <h1 class="sf-brand"><span class="sf-brand-dot"></span>SyncForge</h1>
     <span class="sf-sep"></span>
     <button type="button" class="sf-room-chip" data-role="room-btn" title="Join, browse, or share rooms">
       Room: <strong data-role="room-name"></strong>
@@ -55,7 +55,7 @@ function buildStatusBarDom(host: HTMLElement, roomId: string) {
     <button type="button" class="sf-user-chip" data-role="user" title="Change display name">
       <span class="sf-user-icon">${ICONS.user()}</span><span data-role="username"></span>
     </button>
-    <span class="sf-status-chip is-local" data-role="status">
+    <span class="sf-status-chip is-local" data-role="status" role="status" aria-live="polite" aria-atomic="true">
       <span class="sf-status-dot"></span><span data-role="status-label">Local</span>
     </span>
     <button type="button" class="sf-adhoc-btn" data-role="adhoc-toggle" title="PSP-style Ad Hoc offline collaboration">Ad Hoc</button>

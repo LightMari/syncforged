@@ -57,12 +57,36 @@ function buildUndoControls(dock: HTMLElement, undo: UndoController): () => void 
   });
 }
 
+function resolveNextToolbarIndex(key: string, idx: number, len: number): number | null {
+  if (key === 'ArrowRight') return (idx + 1) % len;
+  if (key === 'ArrowLeft') return (idx - 1 + len) % len;
+  if (key === 'Home') return 0;
+  if (key === 'End') return len - 1;
+  return null;
+}
+
+function bindRovingTabindex(dock: HTMLElement): void {
+  dock.addEventListener('keydown', (e) => {
+    if (!(e.target instanceof HTMLButtonElement)) return;
+    const items = Array.from(dock.querySelectorAll<HTMLButtonElement>('button:not(:disabled)'));
+    const idx = items.indexOf(e.target);
+    const nextIdx =
+      idx >= 0 && items.length > 0 ? resolveNextToolbarIndex(e.key, idx, items.length) : null;
+    if (nextIdx === null) return;
+    e.preventDefault();
+    const nextBtn = items[nextIdx];
+    if (!nextBtn) return;
+    for (const item of items) item.tabIndex = item === nextBtn ? 0 : -1;
+    nextBtn.focus();
+  });
+}
+
 export function createToolbar(
   host: HTMLElement,
   toolManager: ToolManager,
   undo?: UndoController
 ): ToolbarHandle {
-  const dock = document.createElement('nav');
+  const dock = document.createElement('div');
   dock.className = 'sf-dock';
   dock.setAttribute('role', 'toolbar');
   dock.setAttribute('aria-label', 'Canvas tools');
@@ -90,11 +114,15 @@ export function createToolbar(
       const isActive = id === active;
       btn.classList.toggle('is-active', isActive);
       btn.setAttribute('aria-pressed', isActive ? 'true' : 'false');
+      btn.tabIndex = isActive ? 0 : -1;
     }
   };
   syncActive(toolManager.getActiveTool());
   const unsub = toolManager.onToolChange(syncActive);
   const unsubUndo = undo ? buildUndoControls(dock, undo) : undefined;
+  for (const b of dock.querySelectorAll<HTMLButtonElement>('.sf-undo-group button'))
+    b.tabIndex = -1;
+  bindRovingTabindex(dock);
   host.appendChild(dock);
 
   return {

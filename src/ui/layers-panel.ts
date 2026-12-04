@@ -2,8 +2,11 @@ import { getObjectSnapshot, reorderObject, updateObject } from '../doc/api.ts';
 import { objects, order } from '../doc/schema.ts';
 import type { ToolManager } from '../tools/manager.ts';
 import { qs } from './dom.ts';
+import { announceLive } from './live-region.ts';
 import {
   buildFlatLayerTree,
+  buildLayerRowParts,
+  handleLayerRowKeydown,
   LAYER_ROW_HEIGHT,
   patchLayerRow,
   type FlatLayerRow,
@@ -23,38 +26,6 @@ interface RowCallbacks {
   setDraggedId: (id: string | null) => void;
   onRefresh: () => void;
   onStartRename: (id: string) => void;
-}
-
-function buildRowParts(id: string): LayerRowEntry {
-  const el = document.createElement('div');
-  el.className = 'sf-layer-row';
-  el.dataset.layerId = id;
-  el.draggable = true;
-
-  const chevronBtn = document.createElement('button');
-  chevronBtn.type = 'button';
-  chevronBtn.className = 'sf-layer-chevron';
-  chevronBtn.setAttribute('aria-label', 'Toggle children');
-
-  const glyphEl = document.createElement('span');
-  glyphEl.className = 'sf-layer-glyph';
-  const nameEl = document.createElement('span');
-  nameEl.className = 'sf-layer-name';
-
-  const lockBtn = document.createElement('button');
-  lockBtn.type = 'button';
-  lockBtn.className = 'sf-layer-act';
-  lockBtn.dataset.action = 'lock';
-  lockBtn.title = 'Lock / Unlock';
-
-  const eyeBtn = document.createElement('button');
-  eyeBtn.type = 'button';
-  eyeBtn.className = 'sf-layer-act';
-  eyeBtn.dataset.action = 'visible';
-  eyeBtn.title = 'Show / Hide';
-
-  el.append(chevronBtn, glyphEl, nameEl, lockBtn, eyeBtn);
-  return { el, sig: '', chevronBtn, glyphEl, nameEl, lockBtn, eyeBtn };
 }
 
 function wireRowDrag(el: HTMLDivElement, id: string, cb: RowCallbacks): void {
@@ -94,8 +65,28 @@ function wireRowDrag(el: HTMLDivElement, id: string, cb: RowCallbacks): void {
   });
 }
 
+function wireRowKeyboard(el: HTMLDivElement, id: string, cb: RowCallbacks): void {
+  el.addEventListener('keydown', (e) => {
+    handleLayerRowKeydown({
+      e,
+      el,
+      rows: cb.getFlatRows(),
+      id,
+      onSelect: (additive) => {
+        cb.toolManager.setActiveTool('select');
+        if (additive) cb.toolManager.toggleSelectedId(id);
+        else cb.toolManager.setSelectedIds([id]);
+      },
+      onReorder: (orderIndex, name) => {
+        reorderObject(id, orderIndex);
+        announceLive(`Reordered ${name}`);
+      },
+    });
+  });
+}
+
 function createRowElement(id: string, cb: RowCallbacks): LayerRowEntry {
-  const entry = buildRowParts(id);
+  const entry = buildLayerRowParts(id);
   entry.chevronBtn.addEventListener('click', (e) => {
     e.stopPropagation();
     if (cb.collapsedSet.has(id)) cb.collapsedSet.delete(id);
@@ -119,6 +110,7 @@ function createRowElement(id: string, cb: RowCallbacks): LayerRowEntry {
     const snap = getObjectSnapshot(id);
     if (snap) updateObject(id, { visible: !snap.visible });
   });
+  wireRowKeyboard(entry.el, id, cb);
   wireRowDrag(entry.el, id, cb);
   return entry;
 }
@@ -134,6 +126,7 @@ function beginInlineRename(
   const input = document.createElement('input');
   input.type = 'text';
   input.className = 'sf-layer-rename-input';
+  input.setAttribute('aria-label', 'Rename layer');
   input.value = snap.name;
   entry.nameEl.style.display = 'none';
   entry.el.insertBefore(input, entry.lockBtn);
@@ -178,7 +171,7 @@ function buildPanelElement(host: HTMLElement): {
       <span class="sf-panel-badge" data-role="layer-count">0</span>
     </div>
     <div class="sf-layers-scroll" data-role="scroll">
-      <div class="sf-layers-spacer" data-role="spacer"></div>
+      <div class="sf-layers-spacer" data-role="spacer" role="tree" aria-label="Canvas layers"></div>
     </div>
   `;
   host.appendChild(panel);
