@@ -1,6 +1,6 @@
 import * as Y from 'yjs';
 import { createObjectId } from '../doc/api.ts';
-import { computeDocHash, computeDocHashFull } from '../doc/hash.ts';
+import { computeDocHashFull } from '../doc/hash.ts';
 import { doc, localOrigin, objects, order, type YObjectMap } from '../doc/schema.ts';
 import type { CanvasApp } from '../render/app.ts';
 import type { SceneController } from '../render/scene.ts';
@@ -8,6 +8,7 @@ import type { SyncController } from '../sync/provider.ts';
 import { qs, qsButton } from './dom.ts';
 import { ICONS } from './icons.ts';
 import { createPerfMonitor, type PerfMetrics } from './perf-monitor.ts';
+import { createQualityGovernor } from './quality-governor.ts';
 import { createRemoteSimulator } from './remote-sim.ts';
 
 export interface ProofPanelHandle {
@@ -169,10 +170,11 @@ function bindProofTimersAndSync(opts: {
   scene: SceneController;
   sync: SyncController;
   perfMonitor: ReturnType<typeof createPerfMonitor>;
+  governor: ReturnType<typeof createQualityGovernor>;
   refreshHashAndCounts: (force?: boolean) => void;
   markHashDirty: () => void;
 }): () => void {
-  const { dom, scene, sync, perfMonitor, refreshHashAndCounts, markHashDirty } = opts;
+  const { dom, scene, sync, perfMonitor, governor, refreshHashAndCounts, markHashDirty } = opts;
   const onDocUpdate = (_u: Uint8Array, origin: unknown): void => {
     markHashDirty();
     if (origin !== localOrigin) perfMonitor.recordRemoteUpdate();
@@ -184,13 +186,49 @@ function bindProofTimersAndSync(opts: {
     dom.pPendingEl.classList.toggle('has-pending', pending > 0);
   });
   const fpsTimer = window.setInterval(() => {
-    refreshHashAndCounts(false);
-    renderPerfTelemetry(dom, scene, perfMonitor.getMetrics());
-  }, 350);
+    if (dom.panel.style.display !== 'none') refreshHashAndCounts(false);
+    const metrics = perfMonitor.getMetrics();
+    governor.evaluate(metrics);
+    renderPerfTelemetry(dom, scene, metrics);
+  }, 450);
   return () => {
     window.clearInterval(fpsTimer);
     doc.off('update', onDocUpdate);
     unsubSync();
+  };
+}
+
+function createHashRefresher(
+  dom: ReturnType<typeof buildProofDom>,
+  scene: SceneController
+): { refresh: (force?: boolean) => void; markDirty: () => void; getHash: () => string } {
+  let currentHash = '00000000';
+  let hashDirty = true;
+  let lastHashUpdateAt = 0;
+  let idlePending = false;
+  const computeNow = (): void => {
+    hashDirty = false;
+    lastHashUpdateAt = performance.now();
+    const full = computeDocHashFull(doc);
+    currentHash = full.slice(0, 8);
+    dom.hashCodeEl.textContent = currentHash;
+    dom.pHashEl.textContent = full;
+    const cull = scene.getCullingStats();
+    dom.pCountEl.textContent = `${objects.size} (${cull.visible} visible)`;
+  };
+  const refresh = (force = false): void => {
+    if (force) return void computeNow();
+    if (!hashDirty || performance.now() - lastHashUpdateAt < 1000 || idlePending) return;
+    idlePending = true;
+    const run = (): void => ((idlePending = false), computeNow());
+    if (typeof window.requestIdleCallback === 'function')
+      window.requestIdleCallback(run, { timeout: 1200 });
+    else window.setTimeout(run, 16);
+  };
+  return {
+    refresh,
+    markDirty: () => (hashDirty = true),
+    getHash: () => (computeNow(), currentHash),
   };
 }
 
@@ -207,50 +245,41 @@ export function createProofPanel(deps: ProofPanelDeps): ProofPanelHandle {
   const dom = buildProofDom(host, rightBarEl);
   const perfMonitor = createPerfMonitor();
   perfMonitor.start();
+  const governor = createQualityGovernor({
+    canvasApp,
+    scene,
+    onTierChange: (tier) => perfMonitor.setQualityTier(tier),
+  });
   const sim = createSimController(dom);
-
-  let currentHash = computeDocHash(doc);
-  let hashDirty = true;
-  let lastHashUpdateAt = 0;
-
-  const refreshHashAndCounts = (force = false): void => {
-    const now = performance.now();
-    if (!force && (!hashDirty || now - lastHashUpdateAt < 120)) return;
-    hashDirty = false;
-    lastHashUpdateAt = now;
-    currentHash = computeDocHash(doc);
-    dom.hashCodeEl.textContent = currentHash;
-    dom.pHashEl.textContent = computeDocHashFull(doc);
-    const cull = scene.getCullingStats();
-    dom.pCountEl.textContent = `${objects.size} (${cull.visible} visible)`;
-  };
+  const hashMgr = createHashRefresher(dom, scene);
   const unbindTimers = bindProofTimersAndSync({
     dom,
     scene,
     sync,
     perfMonitor,
-    refreshHashAndCounts,
-    markHashDirty: () => (hashDirty = true),
+    governor,
+    refreshHashAndCounts: hashMgr.refresh,
+    markHashDirty: hashMgr.markDirty,
   });
   const spawnObjects = (count: number): void => {
     spawnBenchObjects(count, canvasApp, getUserName());
-    scene.syncNow();
-    hashDirty = true;
-    refreshHashAndCounts(true);
+    scene.syncNow(true);
+    hashMgr.markDirty();
+    hashMgr.refresh(true);
   };
   wireProofActions(
     dom,
-    () => refreshHashAndCounts(true),
+    () => hashMgr.refresh(true),
     spawnObjects,
     () => sim.toggle()
   );
-  refreshHashAndCounts(true);
+  hashMgr.refresh(true);
 
   return {
-    getHash: () => (refreshHashAndCounts(true), currentHash),
+    getHash: hashMgr.getHash,
     spawnObjects,
     getPerfMetrics: () => perfMonitor.getMetrics(),
-    resetPerfMetrics: () => perfMonitor.reset(),
+    resetPerfMetrics: () => (perfMonitor.reset(), governor.reset()),
     setQualityTierLabel: (label) => perfMonitor.setQualityTier(label),
     toggleRemoteSim: () => sim.toggle(),
     destroy: () => {

@@ -3,7 +3,6 @@
  */
 import type { Container } from 'pixi.js';
 import type * as Y from 'yjs';
-import { getOrderedObjectIds } from '../doc/api.ts';
 import {
   localOrigin,
   objects,
@@ -14,8 +13,10 @@ import {
 } from '../doc/schema.ts';
 import type { CanvasApp } from './app.ts';
 import {
+  applyZOrderToViews,
   createReverseDeps,
   queueDependentsFromIndex,
+  resolveFrameAncestorId,
   updateReverseDeps,
   type ReverseDeps,
 } from './scene-deps.ts';
@@ -40,6 +41,9 @@ export interface ViewEntry {
   container: Container;
   bounds: Bounds;
   mountedParentId: string | null;
+  lerpTargetX?: number;
+  lerpTargetY?: number;
+  lerpActive?: boolean;
 }
 
 export { createReverseDeps };
@@ -50,6 +54,7 @@ export interface SceneSyncBuckets {
   removedIds: Set<string>;
   mountDirtyIds: Set<string>;
   optimisticIds: Set<string>;
+  lerpingIds: Set<string>;
   deps: ReverseDeps;
   spatial: SpatialIndex;
 }
@@ -67,20 +72,13 @@ const VIEW_FACTORIES: Record<ShapeType, () => ShapeView> = {
   image: createImageView,
 };
 
-function resolveFrameAncestorId(
-  views: Map<string, ViewEntry>,
-  snap: CanvasObjectSnapshot
-): string | null {
-  let cursor = snap.parentId;
-  const seen = new Set<string>([snap.id]);
-  while (cursor && !seen.has(cursor)) {
-    seen.add(cursor);
-    const entry = views.get(cursor);
-    if (!entry) return null;
-    if (entry.type === 'frame') return cursor;
-    cursor = entry.snap.parentId;
-  }
-  return null;
+function offsetEntryToFrame(entry: ViewEntry, frameEntry: ViewEntry): void {
+  entry.container.position.set(
+    entry.container.position.x - frameEntry.snap.x,
+    entry.container.position.y - frameEntry.snap.y
+  );
+  if (entry.lerpActive && entry.lerpTargetX !== undefined) entry.lerpTargetX -= frameEntry.snap.x;
+  if (entry.lerpActive && entry.lerpTargetY !== undefined) entry.lerpTargetY -= frameEntry.snap.y;
 }
 
 function mountSingleEntry(
@@ -101,12 +99,7 @@ function mountSingleEntry(
     entry.mountedParentId = frameId;
     reordered = true;
   }
-  if (frameId && frameEntry) {
-    entry.container.position.set(
-      entry.container.position.x - frameEntry.snap.x,
-      entry.container.position.y - frameEntry.snap.y
-    );
-  }
+  if (frameId && frameEntry) offsetEntryToFrame(entry, frameEntry);
   return reordered;
 }
 
@@ -121,17 +114,63 @@ export function syncDirtyFrameMounting(b: SceneSyncBuckets, sceneLayer: Containe
   return reordered;
 }
 
-export function applyZOrder(views: Map<string, ViewEntry>): void {
-  const parentIndices = new Map<Container, number>();
-  for (const id of getOrderedObjectIds()) {
-    const entry = views.get(id);
-    const parent = entry?.container.parent;
-    if (!entry || !parent) continue;
-    const nextIdx = parentIndices.get(parent) ?? 0;
-    const curIdx = parent.children.indexOf(entry.container);
-    if (curIdx !== -1 && curIdx !== nextIdx) parent.setChildIndex(entry.container, nextIdx);
-    parentIndices.set(parent, nextIdx + 1);
+export const applyZOrder = applyZOrderToViews;
+
+function applyLerpOrSnap(opts: {
+  b: SceneSyncBuckets;
+  entry: ViewEntry;
+  id: string;
+  canLerp: boolean;
+  prevX: number;
+  prevY: number;
+}): void {
+  const { b, entry, id, canLerp, prevX, prevY } = opts;
+  if (!canLerp) {
+    entry.lerpActive = false;
+    b.lerpingIds.delete(id);
+    return;
   }
+  entry.lerpTargetX = entry.container.position.x;
+  entry.lerpTargetY = entry.container.position.y;
+  entry.container.position.set(prevX, prevY);
+  entry.lerpActive = true;
+  b.lerpingIds.add(id);
+}
+
+function createOrReuseEntry(
+  b: SceneSyncBuckets,
+  snap: CanvasObjectSnapshot,
+  sceneLayer: Container,
+  editingNoteId: string | null
+): { entry: ViewEntry; added: boolean; canLerp: boolean; prevX: number; prevY: number } {
+  const existing = b.views.get(snap.id);
+  if (!existing || existing.type !== snap.type) {
+    if (existing) {
+      existing.container.parent?.removeChild(existing.container);
+      existing.view.destroy();
+    }
+    const view = VIEW_FACTORIES[snap.type]();
+    if ((snap.type === 'note' || snap.type === 'text') && view.setEditing)
+      view.setEditing(snap.id === editingNoteId);
+    sceneLayer.addChild(view.container);
+    const entry: ViewEntry = {
+      type: snap.type,
+      view,
+      snap,
+      container: view.container,
+      bounds: computeSnapshotBounds(snap),
+      mountedParentId: null,
+    };
+    b.views.set(snap.id, entry);
+    return { entry, added: true, canLerp: false, prevX: 0, prevY: 0 };
+  }
+  const prevX = existing.container.position.x;
+  const prevY = existing.container.position.y;
+  const dist = Math.hypot(snap.x - existing.snap.x, snap.y - existing.snap.y);
+  const canLerp = dist > 0.5 && dist < 420;
+  existing.snap = snap;
+  existing.bounds = computeSnapshotBounds(snap);
+  return { entry: existing, added: false, canLerp, prevX, prevY };
 }
 
 function upsertSingleView(
@@ -143,59 +182,46 @@ function upsertSingleView(
   const map = objects.get(id);
   if (!map) return false;
   const snap = readObjectSnapshot(map);
-  let entry = b.views.get(id);
-  let added = false;
-
-  if (!entry || entry.type !== snap.type) {
-    if (entry) {
-      entry.container.parent?.removeChild(entry.container);
-      entry.view.destroy();
-    }
-    const view = VIEW_FACTORIES[snap.type]();
-    if ((snap.type === 'note' || snap.type === 'text') && view.setEditing)
-      view.setEditing(id === editingNoteId);
-    sceneLayer.addChild(view.container);
-    entry = {
-      type: snap.type,
-      view,
-      snap,
-      container: view.container,
-      bounds: computeSnapshotBounds(snap),
-      mountedParentId: null,
-    };
-    b.views.set(id, entry);
-    added = true;
-  } else {
-    entry.snap = snap;
-    entry.bounds = computeSnapshotBounds(snap);
-  }
-
+  const { entry, added, canLerp, prevX, prevY } = createOrReuseEntry(
+    b,
+    snap,
+    sceneLayer,
+    editingNoteId
+  );
   updateReverseDeps(b.deps, snap, id);
   b.spatial.upsert(id, entry.bounds);
   entry.view.update(snap, resolveEndpointBounds);
+  applyLerpOrSnap({ b, entry, id, canLerp, prevX, prevY });
   b.mountDirtyIds.add(id);
   return added;
 }
 
+const MAX_CHUNK_SIZE = 120;
+
 export function upsertDirtyViews(
   b: SceneSyncBuckets,
   sceneLayer: Container,
-  editingNoteId: string | null
+  editingNoteId: string | null,
+  forceAll = false
 ): boolean {
   if (b.dirtyIds.size === 0) return false;
   let added = false;
+  const all = Array.from(b.dirtyIds);
+  const count = forceAll || all.length <= 150 ? all.length : MAX_CHUNK_SIZE;
   const dirtyList =
-    b.dirtyIds.size <= 1
-      ? Array.from(b.dirtyIds)
-      : Array.from(b.dirtyIds).sort(
-          (a, c) =>
-            (objects.get(a)?.get('type') === 'frame' ? 0 : 1) -
-            (objects.get(c)?.get('type') === 'frame' ? 0 : 1)
-        );
+    count <= 1
+      ? all.slice(0, count)
+      : all
+          .slice(0, count)
+          .sort(
+            (a, c) =>
+              (objects.get(a)?.get('type') === 'frame' ? 0 : 1) -
+              (objects.get(c)?.get('type') === 'frame' ? 0 : 1)
+          );
   for (const id of dirtyList) {
+    b.dirtyIds.delete(id);
     if (upsertSingleView(b, id, sceneLayer, editingNoteId)) added = true;
   }
-  b.dirtyIds.clear();
   return added;
 }
 
@@ -211,6 +237,7 @@ export function removeDestroyedViews(b: SceneSyncBuckets): void {
     updateReverseDeps(b.deps, null, id);
     b.spatial.remove(id);
     b.mountDirtyIds.delete(id);
+    b.lerpingIds.delete(id);
   }
   b.removedIds.clear();
 }

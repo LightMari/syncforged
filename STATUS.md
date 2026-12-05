@@ -1,10 +1,10 @@
 # STATUS (agents update this after every task)
 
 ## RESUME POINT
-- **Last finished task:** F2-perf — Profiled `500` objects + `10` real headless WS clients (`150` ops/s) + 4s pan via Chrome DevTools CDP (`Profiler` 15,676 samples + `Tracing`) and identified the top 3 hot spots before changing code: (1) synchronous whole-doc `computeDocHash` / `toJSON()` / `canonicalize()` inside `proof-panel.ts` (`259` combined JS self-hits + GC pauses), (2) O(dirty × N) `markDependents` + full-scene `syncFrameMounting` / `applyZOrder` + per-frame `cullSceneViews` array allocation in `scene.ts`/`scene-reconcile.ts` (`23` self-hits), and (3) forced synchronous DOM layout reflow (`spacerEl.style.height` write followed by `scrollEl.clientHeight` read, `20` self-hits) + unconditional `buildFlatLayerTree` on position-only updates in `layers-panel.ts`, alongside ungrouped Pixi `world` / WebGL frame cost (`92.05%` native/GPU wait in SwiftShader).
-- **Task in progress:** Ready for F3-perf (Stepwise optimizations in strict `PROMPT_PERF_60FPS.md` order, re-measuring & running `npm test` after each).
-- **Files touched in F2-perf:** `STATUS.md`.
-- **Next 3 tasks:** F3-perf (Ordered optimization commits + measurements), F4-perf (Final + 4x CPU throttle report & manual phone checklist).
+- **Last finished task:** F3-perf Batch 3C — Deferred `computeDocHash` to open Proof panel >=1000ms `requestIdleCallback`, added `ResizeObserver` cached viewport height & structural-only Yjs layer updates in `layers-panel.ts`/`layers-tree.ts`, added `contain: layout paint` on side/floating panels, paused Pixi ticker on `visibilitychange`, added smooth remote cursor/shape exponential interpolation, chunked burst hydration (`>150` items), and added dynamic `quality-governor.ts` (`Normal`/`Balanced`/`Turbo`). 500-obj SwiftShader FPS improved from baseline `9.8` -> `14.9` solo (`67.22ms` avg, `83.3ms` p95) and `9.8` -> `13.6` under `10u @ 150/s` (`73.37ms` avg, `83.4ms` p95).
+- **Task in progress:** F3-perf Batch 3D (Ramer–Douglas–Peucker pen stroke simplification + `tests/spatial-perf.test.ts`).
+- **Files touched in F3-perf (3A–3C):** `src/main.ts`, `src/style.css`, `src/render/{app,app-grid,scene,scene-deps,scene-hit,scene-reconcile,spatial-index}.ts`, `src/render/shapes/{note,text,frame,utils}.ts`, `src/sync/awareness-overlay.ts`, `src/tools/{select-drag,select-finish}.ts`, `src/ui/{layers-panel,layers-tree,proof-panel,quality-governor}.ts`, `STATUS.md`.
+- **Next 3 tasks:** F3-perf Batch 3D (RDP stroke simplify + perf unit tests), F4-perf (Final 6-scenario + 4x CPU throttle report, full verify, manual phone checklist).
 
 ## Task Table
 
@@ -32,6 +32,7 @@
 | Q6 | Antigravity | done | Dynamic `qrcode` + `vendor-yjs` chunk split (`index-*.js` `311.38 kB` / `97.10 kB` gzip, `0` chunks >500 kB), FPS @`0/500/1000` (`37.9 / 9.7 / 5.7` avg FPS, `0/45/90` culled visible in SwiftShader), full `verify` green |
 | F1-perf | Antigravity | done | Perf telemetry (`perf-monitor.ts`), in-app simulator (`remote-sim.ts`), `npm run loadtest`, `npm run perf` 6-scenario JSON runner, baseline recorded |
 | F2-perf | Antigravity | done | CDP CPU + trace profile on `500` obj + `10u @ 150/s` (`15,676` samples); top 3 hot spots reported in `STATUS.md` |
+| F3-perf | Antigravity | in progress | 3A (`8.3/8.8` FPS) -> 3B (`14.2/12.5` FPS, `+45%`) -> 3C (`14.9/13.6` FPS, `p95 83.4ms`) |
 
 ## Measured results (fill with real numbers only)
 - FPS @100 / 500 / 1000 objects (pre-Figma O8): `10.7` / `10.9` / `11.2` avg FPS while panning continuously in headless Chrome (empty 0-obj baseline: `11.1` FPS; culled visible `48/100`, `42/500`, `48/1000`).

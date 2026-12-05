@@ -1,3 +1,4 @@
+import type * as Y from 'yjs';
 import { getOrderedObjectIds } from '../doc/api.ts';
 import {
   objects,
@@ -249,4 +250,16 @@ export function handleLayerRowKeydown(opts: {
     return void onSelect(e.shiftKey);
   }
   handleLayerArrowKey({ e, el, rows, idx, onReorder });
+}
+
+const STRUCTURAL_KEYS = new Set(['type', 'name', 'visible', 'locked', 'parentId']);
+
+export function hasStructuralLayerChange(events: Y.YEvent<Y.AbstractType<unknown>>[]): boolean {
+  for (const ev of events) {
+    if (ev.target === objects) return true;
+    for (const key of ev.changes.keys.keys()) {
+      if (STRUCTURAL_KEYS.has(key)) return true;
+    }
+  }
+  return false;
 }

@@ -811,6 +811,7 @@ input:focus-visible {
   background: var(--sf-surface);
   border: 1px solid var(--sf-border);
   box-shadow: var(--sf-shadow-floating);
+  contain: layout paint;
 }
 
 .sf-proof-head {
@@ -1246,6 +1247,7 @@ input:focus-visible {
   border-radius: 12px;
   box-shadow: var(--sf-shadow);
   overflow: hidden;
+  contain: layout paint;
 }
 
 .sf-right-panel {

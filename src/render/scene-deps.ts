@@ -1,6 +1,8 @@
 /**
  * O(1) reverse dependency index mapping shapes/frames to dependent arrows and children.
  */
+import type { Container } from 'pixi.js';
+import { getOrderedObjectIds } from '../doc/api.ts';
 import type { CanvasObjectSnapshot } from '../doc/schema.ts';
 
 export interface ReverseDeps {
@@ -67,4 +69,35 @@ export function queueDependentsFromIndex(
       mountDirtyIds.add(id);
     }
   }
+}
+
+export function applyZOrderToViews<T extends { container: Container }>(
+  views: Map<string, T>
+): void {
+  const parentIndices = new Map<Container, number>();
+  for (const id of getOrderedObjectIds()) {
+    const entry = views.get(id);
+    const parent = entry?.container.parent;
+    if (!entry || !parent) continue;
+    const nextIdx = parentIndices.get(parent) ?? 0;
+    const curIdx = parent.children.indexOf(entry.container);
+    if (curIdx !== -1 && curIdx !== nextIdx) parent.setChildIndex(entry.container, nextIdx);
+    parentIndices.set(parent, nextIdx + 1);
+  }
+}
+
+export function resolveFrameAncestorId<T extends { type: string; snap: CanvasObjectSnapshot }>(
+  views: Map<string, T>,
+  snap: CanvasObjectSnapshot
+): string | null {
+  let cursor = snap.parentId;
+  const seen = new Set<string>([snap.id]);
+  while (cursor && !seen.has(cursor)) {
+    seen.add(cursor);
+    const entry = views.get(cursor);
+    if (!entry) return null;
+    if (entry.type === 'frame') return cursor;
+    cursor = entry.snap.parentId;
+  }
+  return null;
 }

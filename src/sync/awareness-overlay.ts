@@ -25,6 +25,8 @@ interface RemoteCursorView {
   prevColor: string;
   worldX: number;
   worldY: number;
+  targetX: number;
+  targetY: number;
 }
 
 /** Screen-space overlay controller for remote collaborator cursors and selection tags. */
@@ -65,7 +67,18 @@ function createCursorView(name: string, worldX: number, worldY: number): RemoteC
   });
   label.position.set(18, 17);
   container.addChild(pointer, pill, label);
-  return { container, pointer, pill, label, prevName: '', prevColor: '', worldX, worldY };
+  return {
+    container,
+    pointer,
+    pill,
+    label,
+    prevName: '',
+    prevColor: '',
+    worldX,
+    worldY,
+    targetX: worldX,
+    targetY: worldY,
+  };
 }
 
 function paintCursorBadge(view: RemoteCursorView, name: string, colorHex: string): void {
@@ -143,8 +156,8 @@ function syncCursorViews(layers: OverlayLayers, users: AwarenessUser[]): void {
       layers.cursorLayer.addChild(view.container);
       layers.cursorViews.set(user.clientId, view);
     }
-    view.worldX = user.cursor.x;
-    view.worldY = user.cursor.y;
+    view.targetX = user.cursor.x;
+    view.targetY = user.cursor.y;
     if (view.prevName !== user.name || view.prevColor !== user.color) {
       paintCursorBadge(view, user.name, user.color);
     }
@@ -155,6 +168,23 @@ function syncCursorViews(layers: OverlayLayers, users: AwarenessUser[]): void {
       view.container.destroy({ children: true });
       layers.cursorViews.delete(id);
     }
+  }
+}
+
+function tickCursorViews(layers: OverlayLayers, canvasApp: CanvasApp): void {
+  for (const view of layers.cursorViews.values()) {
+    const dx = view.targetX - view.worldX;
+    const dy = view.targetY - view.worldY;
+    if (Math.abs(dx) < 0.15 && Math.abs(dy) < 0.15) {
+      if (dx === 0 && dy === 0) continue;
+      view.worldX = view.targetX;
+      view.worldY = view.targetY;
+    } else {
+      view.worldX += dx * 0.35;
+      view.worldY += dy * 0.35;
+    }
+    const screen = canvasApp.worldToScreen(view.worldX, view.worldY);
+    view.container.position.set(screen.x, screen.y);
   }
 }
 
@@ -197,6 +227,8 @@ export function createAwarenessOverlay(
     }
     drawSelections(users);
   };
+  const stepCursorInterpolation = (): void => tickCursorViews(layers, canvasApp);
+  canvasApp.app.ticker.add(stepCursorInterpolation);
 
   return {
     repositionCursors,
@@ -206,6 +238,7 @@ export function createAwarenessOverlay(
     },
     drawSelections,
     destroy() {
+      canvasApp.app.ticker.remove(stepCursorInterpolation);
       for (const view of layers.cursorViews.values()) view.container.destroy({ children: true });
       layers.cursorViews.clear();
       canvasApp.overlayLayer.removeChild(layers.selectionOverlay, layers.cursorLayer);

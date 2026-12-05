@@ -27,7 +27,7 @@ import type { Bounds } from './shapes/utils.ts';
 import { createSpatialIndex } from './spatial-index.ts';
 
 export interface SceneController {
-  syncNow(): void;
+  syncNow(forceAll?: boolean): void;
   setOptimisticMove(ids: string[], dx: number, dy: number): void;
   clearOptimisticMove(ids: string[], forceRefresh?: boolean): void;
   setLodDetailEnabled(enabled: boolean): void;
@@ -104,17 +104,50 @@ function flushSceneChanges(opts: {
   cullBuf: CullBuffers;
   editingNoteId: string | null;
   orderDirty: boolean;
+  forceAll?: boolean;
 }): { orderDirty: boolean; culling: CullingStats } {
-  const { canvasApp, buckets, cullBuf, editingNoteId } = opts;
+  const { canvasApp, buckets, cullBuf, editingNoteId, forceAll } = opts;
   let nextOrderDirty = opts.orderDirty;
   removeDestroyedViews(buckets);
-  if (upsertDirtyViews(buckets, canvasApp.sceneLayer, editingNoteId)) nextOrderDirty = true;
+  if (upsertDirtyViews(buckets, canvasApp.sceneLayer, editingNoteId, forceAll))
+    nextOrderDirty = true;
   if (syncDirtyFrameMounting(buckets, canvasApp.sceneLayer)) nextOrderDirty = true;
   if (nextOrderDirty) {
     applyZOrder(buckets.views);
     nextOrderDirty = false;
   }
   return { orderDirty: nextOrderDirty, culling: cullSceneViews(canvasApp, buckets, cullBuf) };
+}
+
+function stepSingleLerp(id: string, entry: ViewEntry | undefined, buckets: SceneSyncBuckets): void {
+  const stopLerp = (): void => {
+    if (entry) entry.lerpActive = false;
+    buckets.lerpingIds.delete(id);
+  };
+  if (
+    !entry ||
+    !entry.lerpActive ||
+    entry.lerpTargetX === undefined ||
+    entry.lerpTargetY === undefined ||
+    buckets.optimisticIds.has(id)
+  ) {
+    return stopLerp();
+  }
+  const dx = entry.lerpTargetX - entry.container.position.x;
+  const dy = entry.lerpTargetY - entry.container.position.y;
+  if (Math.abs(dx) < 0.25 && Math.abs(dy) < 0.25) {
+    entry.container.position.set(entry.lerpTargetX, entry.lerpTargetY);
+    return stopLerp();
+  }
+  entry.container.position.set(
+    entry.container.position.x + dx * 0.38,
+    entry.container.position.y + dy * 0.38
+  );
+}
+
+function stepRemoteInterpolations(buckets: SceneSyncBuckets): void {
+  if (buckets.lerpingIds.size === 0) return;
+  for (const id of buckets.lerpingIds) stepSingleLerp(id, buckets.views.get(id), buckets);
 }
 
 function applyOptimisticShift(
@@ -152,22 +185,27 @@ function createSceneOps(
     listeners: Set<() => void>;
   }
 ) {
-  const syncNow = (): void => {
+  const syncNow = (forceAll = false): void => {
     const hasWork =
       buckets.dirtyIds.size > 0 ||
       buckets.removedIds.size > 0 ||
       buckets.mountDirtyIds.size > 0 ||
       state.orderDirty;
-    if (!hasWork) return;
+    if (!hasWork) {
+      stepRemoteInterpolations(buckets);
+      return;
+    }
     const res = flushSceneChanges({
       canvasApp,
       buckets,
       cullBuf,
       editingNoteId: state.editingNoteId,
       orderDirty: state.orderDirty,
+      forceAll,
     });
     state.orderDirty = res.orderDirty;
     state.lastCulling = res.culling;
+    stepRemoteInterpolations(buckets);
     for (const listener of state.listeners) listener();
   };
   return {
@@ -193,6 +231,7 @@ function createInitialBuckets(): SceneSyncBuckets {
     removedIds: new Set<string>(),
     mountDirtyIds: new Set<string>(objects.keys()),
     optimisticIds: new Set<string>(),
+    lerpingIds: new Set<string>(),
     deps: createReverseDeps(),
     spatial: createSpatialIndex(),
   };

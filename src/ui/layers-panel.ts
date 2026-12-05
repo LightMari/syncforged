@@ -7,6 +7,7 @@ import {
   buildFlatLayerTree,
   buildLayerRowParts,
   handleLayerRowKeydown,
+  hasStructuralLayerChange,
   LAYER_ROW_HEIGHT,
   patchLayerRow,
   type FlatLayerRow,
@@ -155,25 +156,12 @@ function beginInlineRename(
   input.addEventListener('blur', () => commit(true));
 }
 
-function buildPanelElement(host: HTMLElement): {
-  panel: HTMLElement;
-  countBadge: HTMLElement;
-  scrollEl: HTMLElement;
-  spacerEl: HTMLElement;
-} {
+function buildPanelElement(host: HTMLElement) {
   const panel = document.createElement('aside');
   panel.className = 'sf-inspector sf-left-panel';
   panel.dataset.role = 'layers-panel';
   panel.setAttribute('aria-label', 'Layers');
-  panel.innerHTML = `
-    <div class="sf-panel-head">
-      <span class="sf-panel-title">Layers</span>
-      <span class="sf-panel-badge" data-role="layer-count">0</span>
-    </div>
-    <div class="sf-layers-scroll" data-role="scroll">
-      <div class="sf-layers-spacer" data-role="spacer" role="tree" aria-label="Canvas layers"></div>
-    </div>
-  `;
+  panel.innerHTML = `<div class="sf-panel-head"><span class="sf-panel-title">Layers</span><span class="sf-panel-badge" data-role="layer-count">0</span></div><div class="sf-layers-scroll" data-role="scroll"><div class="sf-layers-spacer" data-role="spacer" role="tree" aria-label="Canvas layers"></div></div>`;
   host.appendChild(panel);
   return {
     panel,
@@ -200,25 +188,36 @@ function renderVisibleLayerWindow(opts: {
   countBadge: HTMLElement;
   scrollEl: HTMLElement;
   spacerEl: HTMLElement;
+  viewHeight: number;
+  prevTotal: { count: number };
   toolManager: ToolManager;
   rowCache: Map<string, LayerRowEntry>;
   rowCb: RowCallbacks;
   editingLayerId: string | null;
 }): void {
-  const { flatRows, countBadge, scrollEl, spacerEl, toolManager, rowCache, rowCb, editingLayerId } =
-    opts;
+  const {
+    flatRows,
+    countBadge,
+    scrollEl,
+    spacerEl,
+    viewHeight,
+    prevTotal,
+    toolManager,
+    rowCache,
+    rowCb,
+    editingLayerId,
+  } = opts;
   const total = flatRows.length;
-  countBadge.textContent = String(total);
-  spacerEl.style.height = `${total * LAYER_ROW_HEIGHT}px`;
-  const viewHeight = scrollEl.clientHeight || 420;
-  const startIdx = Math.max(0, Math.floor(scrollEl.scrollTop / LAYER_ROW_HEIGHT) - 6);
-  const endIdx = Math.min(
-    total,
-    Math.ceil((scrollEl.scrollTop + viewHeight) / LAYER_ROW_HEIGHT) + 6
-  );
+  const scrollTop = scrollEl.scrollTop;
+  const startIdx = Math.max(0, Math.floor(scrollTop / LAYER_ROW_HEIGHT) - 6);
+  const endIdx = Math.min(total, Math.ceil((scrollTop + viewHeight) / LAYER_ROW_HEIGHT) + 6);
+  if (prevTotal.count !== total) {
+    prevTotal.count = total;
+    countBadge.textContent = String(total);
+    spacerEl.style.height = `${total * LAYER_ROW_HEIGHT}px`;
+  }
   const selected = new Set(toolManager.getSelectedIds());
   const mountedIds = new Set<string>();
-
   for (let i = startIdx; i < endIdx; i++) {
     const row = flatRows[i];
     if (!row) continue;
@@ -231,21 +230,56 @@ function renderVisibleLayerWindow(opts: {
   detachUnusedRows(rowCache, mountedIds, spacerEl);
 }
 
+function bindLayerListeners(opts: {
+  scrollEl: HTMLElement;
+  renderVisibleWindow: () => void;
+  refresh: () => void;
+  toolManager: ToolManager;
+}): () => void {
+  const { scrollEl, renderVisibleWindow, refresh, toolManager } = opts;
+  let rafScheduled = false;
+  const scheduleRefresh = (): void => {
+    if (rafScheduled) return;
+    rafScheduled = true;
+    requestAnimationFrame(() => ((rafScheduled = false), refresh()));
+  };
+  const onObjectsDeep = (events: Parameters<typeof hasStructuralLayerChange>[0]): void => {
+    if (hasStructuralLayerChange(events)) scheduleRefresh();
+  };
+  scrollEl.addEventListener('scroll', renderVisibleWindow, { passive: true });
+  objects.observeDeep(onObjectsDeep);
+  order.observe(scheduleRefresh);
+  const unsubSel = toolManager.onSelectionChange(renderVisibleWindow);
+  return () => (
+    scrollEl.removeEventListener('scroll', renderVisibleWindow),
+    objects.unobserveDeep(onObjectsDeep),
+    order.unobserve(scheduleRefresh),
+    unsubSel()
+  );
+}
+
 export function createLayersPanel(host: HTMLElement, toolManager: ToolManager): LayersPanelHandle {
   const { panel, countBadge, scrollEl, spacerEl } = buildPanelElement(host);
   const collapsedSet = new Set<string>();
   const rowCache = new Map<string, LayerRowEntry>();
+  const prevTotal = { count: -1 };
+  let viewHeight = 420;
   let flatRows: FlatLayerRow[] = [];
   let editingLayerId: string | null = null;
   let draggedLayerId: string | null = null;
-  let rafScheduled = false;
-
+  const resizeObs = new ResizeObserver((entries) => {
+    const h = entries[0]?.contentRect.height;
+    if (h && h > 0) viewHeight = h;
+  });
+  resizeObs.observe(scrollEl);
   const renderVisibleWindow = (): void =>
     renderVisibleLayerWindow({
       flatRows,
       countBadge,
       scrollEl,
       spacerEl,
+      viewHeight,
+      prevTotal,
       toolManager,
       rowCache,
       rowCb,
@@ -267,28 +301,7 @@ export function createLayersPanel(host: HTMLElement, toolManager: ToolManager): 
       if (e) beginInlineRename(id, e, (v) => (editingLayerId = v));
     },
   };
-  const scheduleRefresh = (): void => {
-    if (rafScheduled) return;
-    rafScheduled = true;
-    requestAnimationFrame(() => {
-      rafScheduled = false;
-      refresh();
-    });
-  };
-
-  scrollEl.addEventListener('scroll', renderVisibleWindow);
-  objects.observeDeep(scheduleRefresh);
-  order.observe(scheduleRefresh);
-  const unsubSel = toolManager.onSelectionChange(renderVisibleWindow);
+  const unbind = bindLayerListeners({ scrollEl, renderVisibleWindow, refresh, toolManager });
   refresh();
-  return {
-    refresh,
-    destroy: () => (
-      scrollEl.removeEventListener('scroll', renderVisibleWindow),
-      objects.unobserveDeep(scheduleRefresh),
-      order.unobserve(scheduleRefresh),
-      unsubSel(),
-      panel.remove()
-    ),
-  };
+  return { refresh, destroy: () => (resizeObs.disconnect(), unbind(), panel.remove()) };
 }

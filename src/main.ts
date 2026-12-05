@@ -227,6 +227,11 @@ async function bootstrap(): Promise<void> {
   const sync = createSyncProvider(roomId);
   const adhoc = createAdhocProvider(doc, sync.awareness);
   const canvasApp = await createCanvasApp(host);
+  const onVisibility = (): void => {
+    if (document.hidden) canvasApp.app.ticker.stop();
+    else canvasApp.app.ticker.start();
+  };
+  document.addEventListener('visibilitychange', onVisibility);
 
   // Render from IndexedDB as soon as local persistence hydrates (never wait for network)
   await sync.whenLocalReady;
