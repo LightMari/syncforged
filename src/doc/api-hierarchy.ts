@@ -1,15 +1,8 @@
 /**
  * Shared Y.Doc hierarchy, z-order, and alignment helpers.
  */
-import * as Y from 'yjs';
+import { DEFAULT_GROUP_MIN_SIZE } from '../constants.ts';
 import {
-  DEFAULT_GROUP_MIN_SIZE,
-  MAX_NAME_LENGTH,
-  MAX_STROKE_POINTS,
-  MAX_TEXT_LENGTH,
-} from '../constants.ts';
-import {
-  defaultLayerName,
   doc,
   localOrigin,
   objects,
@@ -17,43 +10,10 @@ import {
   readNumber,
   readObjectSnapshot,
   readString,
-  type ShapeType,
-  type TextAlign,
   type YObjectMap,
 } from './schema.ts';
-
-/** Input payload when creating a new canvas object in `objects`. */
-export interface CreateObjectInput {
-  id?: string;
-  type: ShapeType;
-  name?: string;
-  x: number;
-  y: number;
-  w: number;
-  h: number;
-  rotation?: number;
-  color: string;
-  fill?: string;
-  stroke?: string;
-  strokeWidth?: number;
-  radius?: number;
-  opacity?: number;
-  locked?: boolean;
-  visible?: boolean;
-  parentId?: string | null;
-  fontSize?: number;
-  fontWeight?: string;
-  textAlign?: TextAlign;
-  clipContent?: boolean;
-  text?: string;
-  src?: string;
-  fromId?: string;
-  toId?: string;
-  x2?: number;
-  y2?: number;
-  points?: number[];
-  createdBy?: string;
-}
+import { stampLastEditedBy } from './editor-meta.ts';
+import { writeObjectToMap } from './api-write.ts';
 
 /** Generates a collision-resistant object ID. */
 export function createObjectId(): string {
@@ -186,68 +146,10 @@ export function reparentObject(id: string, newParentId: string | null): void {
   if (!map) return;
   if (newParentId !== null && (!objects.has(newParentId) || wouldCreateCycle(id, newParentId)))
     return;
-  doc.transact(() => map.set('parentId', newParentId), localOrigin);
-}
-
-function writeOptionalProps(map: YObjectMap, input: CreateObjectInput): void {
-  const keys = [
-    'fill',
-    'stroke',
-    'strokeWidth',
-    'radius',
-    'opacity',
-    'locked',
-    'visible',
-    'parentId',
-    'fontSize',
-    'fontWeight',
-    'textAlign',
-    'clipContent',
-    'src',
-  ] as const;
-  for (const key of keys) {
-    const val = input[key];
-    if (val !== undefined) map.set(key, val);
-  }
-}
-
-function writeConnectorFields(map: YObjectMap, input: CreateObjectInput): void {
-  if (input.fromId !== undefined) map.set('fromId', input.fromId);
-  if (input.toId !== undefined) map.set('toId', input.toId);
-  map.set('x2', input.x2 ?? input.x + input.w);
-  map.set('y2', input.y2 ?? input.y + input.h);
-}
-
-function writeShapeSpecificFields(map: YObjectMap, input: CreateObjectInput): void {
-  if (input.type === 'note' || input.type === 'text') {
-    map.set('text', new Y.Text((input.text ?? '').slice(0, MAX_TEXT_LENGTH)));
-  } else if (input.type === 'arrow' || input.type === 'line') {
-    writeConnectorFields(map, input);
-  } else if (input.type === 'stroke') {
-    const yPoints = new Y.Array<number>();
-    if (input.points && input.points.length > 0)
-      yPoints.push(input.points.slice(0, MAX_STROKE_POINTS));
-    map.set('points', yPoints);
-  }
-}
-
-/** Serializes a `CreateObjectInput` into a newly constructed `YObjectMap`. */
-export function writeObjectToMap(id: string, input: CreateObjectInput): YObjectMap {
-  const map: YObjectMap = new Y.Map<unknown>();
-  map.set('id', id);
-  map.set('type', input.type);
-  map.set('name', (input.name ?? defaultLayerName(input.type)).slice(0, MAX_NAME_LENGTH));
-  map.set('x', input.x);
-  map.set('y', input.y);
-  map.set('w', input.w);
-  map.set('h', input.h);
-  map.set('rotation', input.rotation ?? 0);
-  map.set('color', input.color);
-  map.set('createdBy', input.createdBy ?? localOrigin.user);
-
-  writeOptionalProps(map, input);
-  writeShapeSpecificFields(map, input);
-  return map;
+  doc.transact(() => {
+    map.set('parentId', newParentId);
+    stampLastEditedBy(map);
+  }, localOrigin);
 }
 
 function computeUnionBounds(ids: string[]): {
@@ -307,7 +209,10 @@ export function groupObjects(ids: string[], createdBy = localOrigin.user): strin
     order.push([groupId]);
     for (const id of validIds) {
       const m = objects.get(id);
-      if (m && !wouldCreateCycle(id, groupId)) m.set('parentId', groupId);
+      if (m && !wouldCreateCycle(id, groupId)) {
+        m.set('parentId', groupId);
+        stampLastEditedBy(m);
+      }
     }
   }, localOrigin);
   return groupId;
@@ -323,7 +228,11 @@ export function ungroupObject(groupId: string): string[] {
   const childIds = getChildIds(groupId);
   doc.transact(() => {
     for (const cid of childIds) {
-      objects.get(cid)?.set('parentId', groupSnap.parentId);
+      const cm = objects.get(cid);
+      if (cm) {
+        cm.set('parentId', groupSnap.parentId);
+        stampLastEditedBy(cm);
+      }
     }
     objects.delete(groupId);
     removeFromOrder(groupId);
@@ -339,6 +248,7 @@ export function shiftMapBy(map: YObjectMap, dx: number, dy: number): void {
   const oldY = readNumber(map, 'y');
   map.set('x', oldX + dx);
   map.set('y', oldY + dy);
+  stampLastEditedBy(map);
   if (type === 'arrow' || type === 'line') {
     map.set('x2', readNumber(map, 'x2', oldX) + dx);
     map.set('y2', readNumber(map, 'y2', oldY) + dy);

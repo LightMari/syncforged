@@ -52,6 +52,7 @@ export interface CanvasObjectSnapshot {
   y2?: number;
   points?: number[];
   createdBy: string;
+  lastEditedBy?: string;
 }
 
 /** Singleton shared Y.Doc instance for the active board. */
@@ -226,5 +227,6 @@ export function readObjectSnapshot(map: YObjectMap): CanvasObjectSnapshot {
     y2: readOptionalNumber(map, 'y2'),
     points: yPoints ? yPoints.toArray() : undefined,
     createdBy: readString(map, 'createdBy', localOrigin.user),
+    lastEditedBy: readOptionalString(map, 'lastEditedBy'),
   };
 }

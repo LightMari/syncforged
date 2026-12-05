@@ -24,6 +24,7 @@ import { createSyncProvider, type SyncController } from './sync/provider.ts';
 import { createAdhocProvider, type AdhocProvider } from './sync/adhocProvider.ts';
 import { startBroadcastAdhoc } from './sync/transport/broadcast.ts';
 import { mountWebRTCP2PPanel } from './ui/webrtc-panel.ts';
+import { setActiveEditorName } from './doc/api.ts';
 import { bindUndoShortcuts, undoController, type UndoController } from './doc/undo.ts';
 import { doc, objects, order, localOrigin } from './doc/schema.ts';
 
@@ -241,6 +242,8 @@ async function bootstrap(): Promise<void> {
   scene.syncNow();
   const noteEditor = createNoteTextEditor(mainEl, canvasApp, scene);
   const userController = createUserNameController(mainEl, { autoPrompt: hasExplicitRoom });
+  setActiveEditorName(userController.getName());
+  userController.onChange((name) => setActiveEditorName(name));
 
   const toolManager = createToolManager({
     canvasApp,

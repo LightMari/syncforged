@@ -1,10 +1,10 @@
 # STATUS (agents update this after every task)
 
 ## RESUME POINT
-- **Last finished task:** S2 — Implemented pure snapshot diff & overlap classifier (`src/sync/catchup-diff.ts`) covering added/deleted/moved/resized/edited/restyled/renamed plus conservative merge overlap wording (`both-text` -> `"both edits kept"`, `same-property` -> `"merged automatically; one value kept"`, `different-properties` -> `"both changes kept"`, and `delete-vs-edit`), verified by `tests/catchup-diff.test.ts` (`50/50` Vitest tests, `<50 ms` on 1,000 objects).
-- **Task in progress:** S3 — Add optional `lastEditedBy` field (in-transaction without affecting undo) and template sentence builder (`headline`, max 4 `lines`, `details`).
-- **Files touched in S2:** `src/sync/catchup-diff.ts`, `tests/catchup-diff.test.ts`, `STATUS.md`.
-- **Next 3 tasks:** S3 (`lastEditedBy` + sentence builder), S4 (Card UI + Show/Next/Previous + Ad Hoc/import hooks), S5 (Verify two-window offline demo, 500-obj diff/FPS, keyboard/a11y).
+- **Last finished task:** S3 — Added optional `lastEditedBy` field (`src/doc/schema.ts`, `src/doc/editor-meta.ts`) stamped atomically inside each mutation transaction without altering per-user undo, split `api-write.ts`/`api-text.ts`, wired `setActiveEditorName` in `src/main.ts`, and implemented pure template sentence builder `src/sync/catchup-summary.ts` (`53/53` Vitest tests).
+- **Task in progress:** S4 — Catch-up card UI under top bar (`role="region"`, `aria-live="polite"`, Details toggle, Show changes fit & 2s pulse, Next/Previous stepping, Esc dismiss, Ad Hoc join & image import hooks).
+- **Files touched in S3:** `src/doc/{schema,api,api-hierarchy,api-write,api-text,editor-meta}.ts`, `src/main.ts`, `src/sync/{catchup-diff,catchup-summary}.ts`, `tests/catchup-summary.test.ts`, `STATUS.md`.
+- **Next 3 tasks:** S4 (Catch-up card UI + Show/Next/Previous + Ad Hoc/import), S5 (Verify two-window offline demo, 500-obj diff/FPS, keyboard/a11y).
 
 ## Task Table
 
@@ -36,6 +36,7 @@
 | F4-perf | Antigravity | done | Before/After + 4× CPU tables recorded in `STATUS.md`, full `verify` + `knip` + `madge` green |
 | S1 | Antigravity | done | Catch-up snapshots (`baseline`, `preMerge`, `merged`), IDB reload persistence, `provider.ts` hooks |
 | S2 | Antigravity | done | Pure diff + overlap classification (`catchup-diff.ts`, `catchup-diff.test.ts`, `<50ms` for 1000 objs) |
+| S3 | Antigravity | done | `lastEditedBy` per-field inside transactions + `catchup-summary.ts` (`53/53` tests passing) |
 
 ## Measured results (fill with real numbers only)
 - FPS @100 / 500 / 1000 objects (pre-Figma O8): `10.7` / `10.9` / `11.2` avg FPS while panning continuously in headless Chrome (empty 0-obj baseline: `11.1` FPS; culled visible `48/100`, `42/500`, `48/1000`).

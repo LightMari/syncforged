@@ -6,12 +6,10 @@ import {
   DUPLICATE_OFFSET_PX,
   MAX_BOARD_OBJECTS,
   MAX_NAME_LENGTH,
-  MAX_TEXT_LENGTH,
   MIN_OBJECT_SIZE,
 } from '../constants.ts';
 import {
   doc,
-  getNoteYText,
   localOrigin,
   objects,
   order,
@@ -27,11 +25,13 @@ import {
   removeFromOrder,
   shiftMapBy,
   wouldCreateCycle,
-  writeObjectToMap,
-  type CreateObjectInput,
 } from './api-hierarchy.ts';
+import { writeObjectToMap, type CreateObjectInput } from './api-write.ts';
+import { setActiveEditorName, stampLastEditedBy } from './editor-meta.ts';
 
 export type { CreateObjectInput };
+export { setActiveEditorName };
+export { applyNoteTextDiff } from './api-text.ts';
 export {
   bringForward,
   bringToFront,
@@ -72,6 +72,7 @@ export interface UpdateObjectFields {
   toId?: string | undefined;
   x2?: number;
   y2?: number;
+  lastEditedBy?: string;
 }
 
 /** Reads an object snapshot by ID, or returns `undefined` if missing. */
@@ -147,6 +148,7 @@ export function updateObject(id: string, fields: UpdateObjectFields): void {
     }
     if ('fromId' in fields) applyEndpointRef(map, 'fromId', fields.fromId);
     if ('toId' in fields) applyEndpointRef(map, 'toId', fields.toId);
+    stampLastEditedBy(map, fields.lastEditedBy);
   }, localOrigin);
 }
 
@@ -160,6 +162,7 @@ export function updateObjects(ids: string[], fields: UpdateObjectFields): void {
       applyGeometryFields(map, fields);
       applyStyleFields(map, fields);
       applyMetaAndTextFields(map, fields);
+      stampLastEditedBy(map, fields.lastEditedBy);
     }
   }, localOrigin);
 }
@@ -190,6 +193,7 @@ export function resizeObject(
     map.set('y', bounds.y);
     map.set('w', Math.max(MIN_OBJECT_SIZE, bounds.w));
     map.set('h', Math.max(MIN_OBJECT_SIZE, bounds.h));
+    stampLastEditedBy(map);
   }, localOrigin);
 }
 
@@ -303,47 +307,4 @@ export function pasteObjects(
   }, localOrigin);
 
   return createdRoots;
-}
-
-function computeTextDiff(
-  prevText: string,
-  nextText: string
-): { prefix: number; deleteLen: number; insertStr: string } | null {
-  if (prevText === nextText) return null;
-
-  let prefix = 0;
-  const minLen = Math.min(prevText.length, nextText.length);
-  while (prefix < minLen && prevText.charCodeAt(prefix) === nextText.charCodeAt(prefix)) {
-    prefix++;
-  }
-
-  let suffix = 0;
-  while (
-    suffix < prevText.length - prefix &&
-    suffix < nextText.length - prefix &&
-    prevText.charCodeAt(prevText.length - 1 - suffix) ===
-      nextText.charCodeAt(nextText.length - 1 - suffix)
-  ) {
-    suffix++;
-  }
-
-  const deleteLen = prevText.length - prefix - suffix;
-  const insertStr = nextText.slice(prefix, nextText.length - suffix);
-  return deleteLen === 0 && insertStr.length === 0 ? null : { prefix, deleteLen, insertStr };
-}
-
-/** Applies a prefix/suffix diff from `nextText` against the object's `Y.Text`. */
-export function applyNoteTextDiff(id: string, nextText: string): void {
-  const map = objects.get(id);
-  const yText = map ? getNoteYText(map) : undefined;
-  if (!yText) return;
-
-  const clamped = nextText.slice(0, MAX_TEXT_LENGTH);
-  const diff = computeTextDiff(yText.toString(), clamped);
-  if (!diff) return;
-
-  doc.transact(() => {
-    if (diff.deleteLen > 0) yText.delete(diff.prefix, diff.deleteLen);
-    if (diff.insertStr.length > 0) yText.insert(diff.prefix, diff.insertStr);
-  }, localOrigin);
 }

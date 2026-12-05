@@ -4,7 +4,8 @@
 import type { ShapeType } from '../doc/schema.ts';
 import type { BoardSnapshot, CatchupCycle, ObjectSignature } from './catchup-snapshots.ts';
 
-type ChangeKind = 'added' | 'deleted' | 'moved' | 'resized' | 'edited' | 'restyled' | 'renamed';
+export type ChangeKind =
+  'added' | 'deleted' | 'moved' | 'resized' | 'edited' | 'restyled' | 'renamed';
 
 type DiffFieldKey =
   | 'x'
@@ -23,7 +24,7 @@ type DiffFieldKey =
 
 type OverlapKind = 'both-text' | 'same-property' | 'different-properties' | 'delete-vs-edit';
 
-interface ObjectDiff {
+export interface ObjectDiff {
   id: string;
   type: ShapeType;
   label: string;
@@ -33,7 +34,7 @@ interface ObjectDiff {
   boundsHint?: { x: number; y: number; w: number; h: number };
 }
 
-interface OverlapEntry {
+export interface OverlapEntry {
   id: string;
   type: ShapeType;
   label: string;
