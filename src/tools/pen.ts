@@ -5,6 +5,62 @@ import { parseHexColor } from '../render/shapes/utils.ts';
 import type { ToolContext, ToolHandler } from './types.ts';
 
 const MIN_POINT_DIST = 2.5;
+const RDP_EPSILON = 1.25;
+
+function pointSegmentDist(pts: number[], idx: number, start: number, end: number): number {
+  const px = pts[idx * 2] ?? 0;
+  const py = pts[idx * 2 + 1] ?? 0;
+  const ax = pts[start * 2] ?? 0;
+  const ay = pts[start * 2 + 1] ?? 0;
+  const bx = pts[end * 2] ?? 0;
+  const by = pts[end * 2 + 1] ?? 0;
+  const dx = bx - ax;
+  const dy = by - ay;
+  const lenSq = dx * dx + dy * dy;
+  if (lenSq === 0) return Math.hypot(px - ax, py - ay);
+  return Math.abs(dy * px - dx * py + bx * ay - by * ax) / Math.sqrt(lenSq);
+}
+
+function findFarthestPoint(pts: number[], start: number, end: number): [number, number] {
+  let bestIdx = start;
+  let maxDist = 0;
+  for (let i = start + 1; i < end; i++) {
+    const dist = pointSegmentDist(pts, i, start, end);
+    if (dist > maxDist) {
+      maxDist = dist;
+      bestIdx = i;
+    }
+  }
+  return [bestIdx, maxDist];
+}
+
+function collectKeptPoints(points: number[], keep: Uint8Array): number[] {
+  const out: number[] = [];
+  for (let i = 0; i < keep.length; i++) {
+    if (keep[i] === 1) out.push(points[i * 2] ?? 0, points[i * 2 + 1] ?? 0);
+  }
+  return out;
+}
+
+/** Ramer-Douglas-Peucker simplification for packed `[x0, y0, ...]` stroke points. */
+export function simplifyStrokePoints(points: number[], epsilon = RDP_EPSILON): number[] {
+  const count = Math.floor(points.length / 2);
+  if (count <= 2) return points.slice(0, count * 2);
+  const keep = new Uint8Array(count);
+  keep[0] = 1;
+  keep[count - 1] = 1;
+  const stack: number[] = [0, count - 1];
+  while (stack.length >= 2) {
+    const end = stack.pop() ?? 0;
+    const start = stack.pop() ?? 0;
+    if (end - start < 2) continue;
+    const [bestIdx, maxDist] = findFarthestPoint(points, start, end);
+    if (maxDist <= epsilon) continue;
+    keep[bestIdx] = 1;
+    stack.push(start, bestIdx, bestIdx, end);
+  }
+  return collectKeptPoints(points, keep);
+}
 
 function redrawStrokePreview(preview: Graphics, points: number[], colorHex: string): void {
   preview.clear();
@@ -23,7 +79,8 @@ function redrawStrokePreview(preview: Graphics, points: number[], colorHex: stri
   preview.stroke({ color, width: 3.5, cap: 'round', join: 'round', alpha: 0.95 });
 }
 
-function commitStrokeObject(points: number[], ctx: ToolContext): void {
+function commitStrokeObject(rawPoints: number[], ctx: ToolContext): void {
+  const points = simplifyStrokePoints(rawPoints);
   if (points.length < 2) return;
   let minX = Number.POSITIVE_INFINITY;
   let minY = Number.POSITIVE_INFINITY;

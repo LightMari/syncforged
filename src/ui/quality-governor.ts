@@ -16,7 +16,7 @@ export function createQualityGovernor(deps: {
   onTierChange?: (tier: QualityTier) => void;
 }): QualityGovernor {
   const { canvasApp, scene, onTierChange } = deps;
-  const baseRes = Math.min(window.devicePixelRatio || 1, 2);
+  const baseRes = Math.min((typeof window !== 'undefined' ? window.devicePixelRatio : 1) || 1, 2);
   let tier: QualityTier = 'Normal';
   let slowStreak = 0;
   let fastStreak = 0;
