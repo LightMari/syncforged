@@ -1,9 +1,25 @@
 /**
- * Adaptive world grid drawing and pointer pan/zoom bindings for `CanvasApp`.
+ * Adaptive cached world grid drawing and pointer pan/zoom bindings for `CanvasApp`.
  */
-import type { Application, Container, Graphics } from 'pixi.js';
+import { Container, Graphics, type Application } from 'pixi.js';
 import { GRID_SPACING, MAX_ZOOM, MIN_ZOOM } from '../constants.ts';
 import { getThemeTokens } from '../tokens.ts';
+
+export interface CachedGridState {
+  root: Container;
+  lines: Graphics;
+  origin: Graphics;
+  cacheKey: string;
+  tilePeriod: number;
+}
+
+export function createCachedGridLayer(): CachedGridState {
+  const root = new Container();
+  const lines = new Graphics();
+  const origin = new Graphics();
+  root.addChild(lines, origin);
+  return { root, lines, origin, cacheKey: '', tilePeriod: 128 };
+}
 
 function computeAdaptiveGridStep(zoom: number): number {
   let step = GRID_SPACING;
@@ -12,30 +28,50 @@ function computeAdaptiveGridStep(zoom: number): number {
   return step;
 }
 
-interface GridStrokeParams {
-  gfx: Graphics;
-  width: number;
-  height: number;
-  stepScreen: number;
-  camX: number;
-  camY: number;
+function strokeTiledGrid(gfx: Graphics, spanW: number, spanH: number, stepScreen: number): void {
+  for (let x = 0; x <= spanW; x += stepScreen) gfx.moveTo(x, 0).lineTo(x, spanH);
+  for (let y = 0; y <= spanH; y += stepScreen) gfx.moveTo(0, y).lineTo(spanW, y);
 }
 
-function strokeGridLines(p: GridStrokeParams): void {
-  const startX = ((p.camX % p.stepScreen) + p.stepScreen) % p.stepScreen;
-  const startY = ((p.camY % p.stepScreen) + p.stepScreen) % p.stepScreen;
-  for (let x = startX; x <= p.width; x += p.stepScreen) p.gfx.moveTo(x, 0).lineTo(x, p.height);
-  for (let y = startY; y <= p.height; y += p.stepScreen) p.gfx.moveTo(0, y).lineTo(p.width, y);
+function rebuildGridGeometry(
+  grid: CachedGridState,
+  width: number,
+  height: number,
+  screenStep: number
+): void {
+  const tokens = getThemeTokens();
+  const majorStep = screenStep * 4;
+  const period = majorStep >= 48 ? majorStep : screenStep;
+  grid.tilePeriod = period;
+  const spanW = width + period * 2;
+  const spanH = height + period * 2;
+
+  grid.lines.clear();
+  strokeTiledGrid(grid.lines, spanW, spanH, screenStep);
+  grid.lines.stroke({ color: tokens.gridMinorNum, width: 1, alpha: 0.7 });
+
+  if (majorStep >= 48) {
+    strokeTiledGrid(grid.lines, spanW, spanH, majorStep);
+    grid.lines.stroke({ color: tokens.gridMajorNum, width: 1, alpha: 0.85 });
+  }
+
+  grid.origin.clear();
+  grid.origin
+    .moveTo(-10, 0)
+    .lineTo(10, 0)
+    .moveTo(0, -10)
+    .lineTo(0, 10)
+    .stroke({ color: tokens.gridOriginNum, width: 1, alpha: 0.9 });
 }
 
-/** Redraws minor grid lines, major grid lines, and origin crosshairs in screen coordinates. */
+/** Updates grid visibility and translates cached grid tiles O(1) on camera pan. */
 export function drawCanvasGrid(
-  gridLayer: Graphics,
+  grid: CachedGridState,
   app: Application,
   world: Container,
   visible: boolean
 ): void {
-  gridLayer.clear();
+  grid.root.visible = visible;
   if (!visible) return;
 
   const width = app.screen.width;
@@ -45,24 +81,19 @@ export function drawCanvasGrid(
   const camY = world.position.y;
   const tokens = getThemeTokens();
   const screenStep = computeAdaptiveGridStep(zoom) * zoom;
+  const key = `${width}|${height}|${screenStep.toFixed(3)}|${tokens.gridMinorNum}`;
 
-  strokeGridLines({ gfx: gridLayer, width, height, stepScreen: screenStep, camX, camY });
-  gridLayer.stroke({ color: tokens.gridMinorNum, width: 1, alpha: 0.7 });
-
-  const majorScreenStep = screenStep * 4;
-  if (majorScreenStep >= 48) {
-    strokeGridLines({ gfx: gridLayer, width, height, stepScreen: majorScreenStep, camX, camY });
-    gridLayer.stroke({ color: tokens.gridMajorNum, width: 1, alpha: 0.85 });
+  if (key !== grid.cacheKey) {
+    grid.cacheKey = key;
+    rebuildGridGeometry(grid, width, height, screenStep);
   }
 
-  if (camX >= -20 && camX <= width + 20 && camY >= -20 && camY <= height + 20) {
-    gridLayer
-      .moveTo(camX - 10, camY)
-      .lineTo(camX + 10, camY)
-      .moveTo(camX, camY - 10)
-      .lineTo(camX, camY + 10)
-      .stroke({ color: tokens.gridOriginNum, width: 1, alpha: 0.9 });
-  }
+  const period = grid.tilePeriod;
+  const offsetX = (((camX % period) + period) % period) - period;
+  const offsetY = (((camY % period) + period) % period) - period;
+  grid.lines.position.set(offsetX, offsetY);
+  grid.origin.visible = camX >= -20 && camX <= width + 20 && camY >= -20 && camY <= height + 20;
+  if (grid.origin.visible) grid.origin.position.set(camX, camY);
 }
 
 function isEditableTarget(target: EventTarget | null): boolean {
@@ -123,83 +154,59 @@ function bindPanKeyHandlers(
   };
 }
 
-function createPanHandlers(
-  app: Application,
-  world: Container,
-  onCameraUpdated: () => void,
-  state: { spaceDown: boolean; panning: boolean; panPointerId: number | null }
-) {
-  let lastPanX = 0;
-  let lastPanY = 0;
-  const onPointerDown = (e: PointerEvent): void => {
-    if (e.button !== 1 && !(e.button === 0 && state.spaceDown)) return;
-    state.panning = true;
-    state.panPointerId = e.pointerId;
-    lastPanX = e.clientX;
-    lastPanY = e.clientY;
-    app.canvas.style.cursor = 'grabbing';
-    app.canvas.setPointerCapture(e.pointerId);
-    e.preventDefault();
-    e.stopPropagation();
-  };
-  const onPointerMove = (e: PointerEvent): void => {
-    if (!state.panning || e.pointerId !== state.panPointerId) return;
-    world.position.set(
-      world.position.x + e.clientX - lastPanX,
-      world.position.y + e.clientY - lastPanY
-    );
-    lastPanX = e.clientX;
-    lastPanY = e.clientY;
-    onCameraUpdated();
-    e.stopPropagation();
-  };
-  const endPan = (e: PointerEvent): void => {
-    if (!state.panning || e.pointerId !== state.panPointerId) return;
-    state.panning = false;
-    state.panPointerId = null;
-    if (app.canvas.hasPointerCapture(e.pointerId)) app.canvas.releasePointerCapture(e.pointerId);
-    app.canvas.style.cursor = state.spaceDown ? 'grab' : '';
-    e.stopPropagation();
-  };
-  return { onPointerDown, onPointerMove, endPan };
-}
-
-/** Attaches Space+Drag, middle-mouse pan, and wheel zoom listeners to the Pixi canvas. */
 export function bindCanvasCameraInput(
   app: Application,
   world: Container,
   onCameraUpdated: () => void
 ): { isSpacePressed: () => boolean; destroy: () => void } {
   const state = { spaceDown: false, panning: false, panPointerId: null as number | null };
-  const { onPointerDown, onPointerMove, endPan } = createPanHandlers(
-    app,
-    world,
-    onCameraUpdated,
-    state
-  );
-  const onWheel = (e: WheelEvent): void => handleWheelZoom(e, app, world, onCameraUpdated);
-  const onAuxClick = (e: MouseEvent): void => {
-    if (e.button === 1) e.preventDefault();
+  let lastX = 0;
+  let lastY = 0;
+
+  const onPointerDown = (e: PointerEvent): void => {
+    const isMiddle = e.button === 1;
+    const isSpacePan = e.button === 0 && state.spaceDown;
+    if (!isMiddle && !isSpacePan) return;
+    e.preventDefault();
+    e.stopImmediatePropagation();
+    state.panning = true;
+    state.panPointerId = e.pointerId;
+    lastX = e.clientX;
+    lastY = e.clientY;
+    app.canvas.setPointerCapture(e.pointerId);
+    app.canvas.style.cursor = 'grabbing';
   };
+  const onPointerMove = (e: PointerEvent): void => {
+    if (!state.panning || e.pointerId !== state.panPointerId) return;
+    world.position.set(world.position.x + e.clientX - lastX, world.position.y + e.clientY - lastY);
+    lastX = e.clientX;
+    lastY = e.clientY;
+    onCameraUpdated();
+  };
+  const onPointerUp = (e: PointerEvent): void => {
+    if (!state.panning || e.pointerId !== state.panPointerId) return;
+    state.panning = false;
+    state.panPointerId = null;
+    if (app.canvas.hasPointerCapture(e.pointerId)) app.canvas.releasePointerCapture(e.pointerId);
+    app.canvas.style.cursor = state.spaceDown ? 'grab' : '';
+  };
+  const onWheel = (e: WheelEvent): void => handleWheelZoom(e, app, world, onCameraUpdated);
 
   const unbindKeys = bindPanKeyHandlers(app, state);
   app.canvas.addEventListener('pointerdown', onPointerDown, { capture: true });
-  app.canvas.addEventListener('pointermove', onPointerMove, { capture: true });
-  app.canvas.addEventListener('pointerup', endPan, { capture: true });
-  app.canvas.addEventListener('pointercancel', endPan, { capture: true });
+  app.canvas.addEventListener('pointermove', onPointerMove);
+  app.canvas.addEventListener('pointerup', onPointerUp);
+  app.canvas.addEventListener('pointercancel', onPointerUp);
   app.canvas.addEventListener('wheel', onWheel, { passive: false });
-  app.canvas.addEventListener('auxclick', onAuxClick);
-
   return {
-    isSpacePressed: () => state.spaceDown || state.panning,
+    isSpacePressed: () => state.spaceDown,
     destroy: () => {
       unbindKeys();
       app.canvas.removeEventListener('pointerdown', onPointerDown, { capture: true });
-      app.canvas.removeEventListener('pointermove', onPointerMove, { capture: true });
-      app.canvas.removeEventListener('pointerup', endPan, { capture: true });
-      app.canvas.removeEventListener('pointercancel', endPan, { capture: true });
+      app.canvas.removeEventListener('pointermove', onPointerMove);
+      app.canvas.removeEventListener('pointerup', onPointerUp);
+      app.canvas.removeEventListener('pointercancel', onPointerUp);
       app.canvas.removeEventListener('wheel', onWheel);
-      app.canvas.removeEventListener('auxclick', onAuxClick);
     },
   };
 }

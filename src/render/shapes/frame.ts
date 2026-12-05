@@ -1,4 +1,4 @@
-import { Container, Graphics, Text, TextStyle } from 'pixi.js';
+import { BitmapText, Container, Graphics, TextStyle } from 'pixi.js';
 import type { CanvasObjectSnapshot } from '../../doc/schema.ts';
 import { getThemeTokens } from '../../tokens.ts';
 import { parseHexColor, type ShapeView } from './utils.ts';
@@ -11,7 +11,7 @@ function redrawFrameChrome(opts: {
   bg: Graphics;
   clipMask: Graphics;
   childrenContainer: Container;
-  label: Text;
+  label: BitmapText;
   snap: CanvasObjectSnapshot;
   w: number;
   h: number;
@@ -46,15 +46,15 @@ function redrawFrameChrome(opts: {
 export function createFrameView(): FrameShapeView {
   const container = new Container();
   const bg = new Graphics();
-  const label = new Text({
+  const label = new BitmapText({
     text: 'Frame',
     style: new TextStyle({
-      fontFamily: 'Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif',
+      fontFamily: 'SyncForgeUI',
       fontSize: 12,
-      fontWeight: '600',
-      fill: getThemeTokens().frameLabelNum,
+      fill: 0xffffff,
     }),
   });
+  label.tint = getThemeTokens().frameLabelNum;
   label.position.set(2, -20);
 
   const childrenContainer = new Container();

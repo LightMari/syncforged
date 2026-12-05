@@ -14,6 +14,7 @@ export interface ShapeView {
   container: Container;
   update(snap: CanvasObjectSnapshot, resolveEndpoint?: EndpointResolver): void;
   setEditing?(editing: boolean): void;
+  setDetailVisible?(visible: boolean): void;
   destroy(): void;
 }
 

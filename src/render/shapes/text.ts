@@ -1,4 +1,4 @@
-import { Container, Graphics, Text, TextStyle } from 'pixi.js';
+import { BitmapText, Container, Graphics, TextStyle } from 'pixi.js';
 import type { CanvasObjectSnapshot } from '../../doc/schema.ts';
 import { parseHexColor, type ShapeView } from './utils.ts';
 
@@ -6,25 +6,27 @@ export function createTextView(): ShapeView {
   const container = new Container();
   const bg = new Graphics();
   const style = new TextStyle({
-    fontFamily: 'Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif',
+    fontFamily: 'SyncForgeUI',
     fontSize: 20,
     lineHeight: 28,
-    fontWeight: '500',
-    fill: 0x171717,
+    fill: 0xffffff,
     wordWrap: true,
     wordWrapWidth: 220,
     breakWords: true,
     align: 'left',
   });
-  const label = new Text({ text: '', style });
+  const label = new BitmapText({ text: '', style });
   label.position.set(4, 4);
 
-  container.addChild(bg);
-  container.addChild(label);
+  container.addChild(bg, label);
 
   let prevKey = '';
   let prevText: string | undefined;
   let isEditing = false;
+  let detailVisible = true;
+  const syncLabelVis = (): void => {
+    label.visible = !isEditing && detailVisible;
+  };
 
   return {
     container,
@@ -38,19 +40,16 @@ export function createTextView(): ShapeView {
       container.alpha = snap.opacity;
 
       const fillHex = snap.hasExplicitFill ? snap.fill : snap.color;
-      const key = `${w}|${h}|${fillHex}|${snap.fontSize}|${snap.fontWeight}|${snap.textAlign}`;
+      const key = `${w}|${h}|${fillHex}|${snap.fontSize}|${snap.textAlign}`;
       if (key !== prevKey) {
         prevKey = key;
-        const ink = fillHex === 'none' ? 0x171717 : parseHexColor(fillHex, 0x171717);
-        label.style.fill = ink;
+        label.tint = fillHex === 'none' ? 0x171717 : parseHexColor(fillHex, 0x171717);
         label.style.fontSize = snap.fontSize;
         label.style.lineHeight = Math.round(snap.fontSize * 1.35);
-        label.style.fontWeight = snap.fontWeight as TextStyle['fontWeight'];
         label.style.align = snap.textAlign;
         label.style.wordWrapWidth = Math.max(20, w - 8);
 
         bg.clear();
-        // Transparent hit surface
         bg.rect(0, 0, w, h).fill({ color: 0x000000, alpha: 0.001 });
       }
 
@@ -59,15 +58,10 @@ export function createTextView(): ShapeView {
         prevText = nextText;
         label.text = nextText;
       }
-
-      label.visible = !isEditing;
+      syncLabelVis();
     },
-    setEditing(editing: boolean) {
-      isEditing = editing;
-      label.visible = !editing;
-    },
-    destroy() {
-      container.destroy({ children: true });
-    },
+    setEditing: (editing: boolean) => ((isEditing = editing), syncLabelVis()),
+    setDetailVisible: (vis: boolean) => ((detailVisible = vis), syncLabelVis()),
+    destroy: () => container.destroy({ children: true }),
   };
 }

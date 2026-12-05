@@ -1,5 +1,5 @@
 /**
- * Yjs -> PixiJS scene graph reconciler with O(changes) dirty tracking, optimistic local drags, and viewport culling.
+ * Yjs -> PixiJS scene graph reconciler with O(changes) dirty tracking, spatial index culling, and zoom LOD.
  */
 import type { Container } from 'pixi.js';
 import { getDescendants } from '../doc/api.ts';
@@ -24,11 +24,13 @@ import {
   type ViewEntry,
 } from './scene-reconcile.ts';
 import type { Bounds } from './shapes/utils.ts';
+import { createSpatialIndex } from './spatial-index.ts';
 
 export interface SceneController {
   syncNow(): void;
   setOptimisticMove(ids: string[], dx: number, dy: number): void;
   clearOptimisticMove(ids: string[], forceRefresh?: boolean): void;
+  setLodDetailEnabled(enabled: boolean): void;
   hitTest(worldX: number, worldY: number, tolerance?: number): string | null;
   hitTestShapeForSnap(worldX: number, worldY: number, excludeId?: string): string | null;
   hitTestFrameAt(worldX: number, worldY: number, excludeIds?: Set<string>): string | null;
@@ -41,33 +43,70 @@ export interface SceneController {
   destroy(): void;
 }
 
-function cullSceneViews(canvasApp: CanvasApp, views: Map<string, ViewEntry>): CullingStats {
+interface CullBuffers {
+  activeVisible: Set<string>;
+  scratchVisible: Set<string>;
+  detailVisible: boolean;
+}
+
+function syncEntryLodAndVis(entry: ViewEntry, vis: boolean, detail: boolean): void {
+  if (entry.container.visible !== vis) entry.container.visible = vis;
+  if (vis) entry.view.setDetailVisible?.(detail);
+}
+
+function isEntryInViewport(
+  entry: ViewEntry,
+  vp: Bounds,
+  vpRight: number,
+  vpBottom: number
+): boolean {
+  if (isHiddenInHierarchy(entry.snap)) return false;
+  const b = entry.bounds;
+  return b.x + b.w >= vp.x && b.x <= vpRight && b.y + b.h >= vp.y && b.y <= vpBottom;
+}
+
+function cullSceneViews(
+  canvasApp: CanvasApp,
+  buckets: SceneSyncBuckets,
+  cullBuf: CullBuffers
+): CullingStats {
   const vp = getViewportWorldBounds(canvasApp, 48);
   const vpRight = vp.x + vp.w;
   const vpBottom = vp.y + vp.h;
-  let total = 0;
-  let visible = 0;
-  for (const entry of views.values()) {
-    if (isHiddenInHierarchy(entry.snap)) {
-      if (entry.container.visible) entry.container.visible = false;
-      continue;
-    }
-    total++;
-    const b = entry.bounds;
-    const isVis = b.x + b.w >= vp.x && b.x <= vpRight && b.y + b.h >= vp.y && b.y <= vpBottom;
-    if (entry.container.visible !== isVis) entry.container.visible = isVis;
-    if (isVis) visible++;
+  const showDetail = cullBuf.detailVisible && canvasApp.getCamera().zoom >= 0.4;
+  buckets.spatial.queryRect(vp, cullBuf.scratchVisible);
+
+  for (const prevId of cullBuf.activeVisible) {
+    if (cullBuf.scratchVisible.has(prevId)) continue;
+    const e = buckets.views.get(prevId);
+    if (e && e.container.visible) e.container.visible = false;
   }
-  return { total, visible };
+
+  let visible = 0;
+  for (const id of cullBuf.scratchVisible) {
+    const entry = buckets.views.get(id);
+    const isVis = entry ? isEntryInViewport(entry, vp, vpRight, vpBottom) : false;
+    if (entry) syncEntryLodAndVis(entry, isVis, showDetail);
+    if (isVis) visible++;
+    else cullBuf.scratchVisible.delete(id);
+  }
+
+  const prev = cullBuf.activeVisible;
+  cullBuf.activeVisible = cullBuf.scratchVisible;
+  cullBuf.scratchVisible = prev;
+  cullBuf.scratchVisible.clear();
+  return { total: buckets.views.size, visible };
 }
 
-function flushSceneChanges(
-  canvasApp: CanvasApp,
-  buckets: SceneSyncBuckets,
-  editingNoteId: string | null,
-  orderDirty: boolean
-): { orderDirty: boolean; culling: CullingStats } {
-  let nextOrderDirty = orderDirty;
+function flushSceneChanges(opts: {
+  canvasApp: CanvasApp;
+  buckets: SceneSyncBuckets;
+  cullBuf: CullBuffers;
+  editingNoteId: string | null;
+  orderDirty: boolean;
+}): { orderDirty: boolean; culling: CullingStats } {
+  const { canvasApp, buckets, cullBuf, editingNoteId } = opts;
+  let nextOrderDirty = opts.orderDirty;
   removeDestroyedViews(buckets);
   if (upsertDirtyViews(buckets, canvasApp.sceneLayer, editingNoteId)) nextOrderDirty = true;
   if (syncDirtyFrameMounting(buckets, canvasApp.sceneLayer)) nextOrderDirty = true;
@@ -75,7 +114,7 @@ function flushSceneChanges(
     applyZOrder(buckets.views);
     nextOrderDirty = false;
   }
-  return { orderDirty: nextOrderDirty, culling: cullSceneViews(canvasApp, buckets.views) };
+  return { orderDirty: nextOrderDirty, culling: cullSceneViews(canvasApp, buckets, cullBuf) };
 }
 
 function applyOptimisticShift(
@@ -105,8 +144,13 @@ function applyOptimisticShift(
 function createSceneOps(
   canvasApp: CanvasApp,
   buckets: SceneSyncBuckets,
-  state: { orderDirty: boolean; editingNoteId: string | null; lastCulling: CullingStats },
-  afterSyncListeners: Set<() => void>
+  cullBuf: CullBuffers,
+  state: {
+    orderDirty: boolean;
+    editingNoteId: string | null;
+    lastCulling: CullingStats;
+    listeners: Set<() => void>;
+  }
 ) {
   const syncNow = (): void => {
     const hasWork =
@@ -115,10 +159,16 @@ function createSceneOps(
       buckets.mountDirtyIds.size > 0 ||
       state.orderDirty;
     if (!hasWork) return;
-    const res = flushSceneChanges(canvasApp, buckets, state.editingNoteId, state.orderDirty);
+    const res = flushSceneChanges({
+      canvasApp,
+      buckets,
+      cullBuf,
+      editingNoteId: state.editingNoteId,
+      orderDirty: state.orderDirty,
+    });
     state.orderDirty = res.orderDirty;
     state.lastCulling = res.culling;
-    for (const listener of afterSyncListeners) listener();
+    for (const listener of state.listeners) listener();
   };
   return {
     syncNow,
@@ -136,36 +186,63 @@ function createSceneOps(
   };
 }
 
-/** Creates the PixiJS scene reconciler synced with the board Y.Doc. */
-export function createSceneController(canvasApp: CanvasApp): SceneController {
-  const buckets: SceneSyncBuckets = {
+function createInitialBuckets(): SceneSyncBuckets {
+  return {
     views: new Map<string, ViewEntry>(),
     dirtyIds: new Set<string>(objects.keys()),
     removedIds: new Set<string>(),
     mountDirtyIds: new Set<string>(objects.keys()),
     optimisticIds: new Set<string>(),
     deps: createReverseDeps(),
+    spatial: createSpatialIndex(),
   };
-  const afterSyncListeners = new Set<() => void>();
+}
+
+/** Creates the PixiJS scene reconciler synced with the board Y.Doc. */
+export function createSceneController(canvasApp: CanvasApp): SceneController {
+  const buckets = createInitialBuckets();
+  const cullBuf: CullBuffers = {
+    activeVisible: new Set<string>(),
+    scratchVisible: new Set<string>(),
+    detailVisible: true,
+  };
+  const hitScratch = new Set<string>();
   const state = {
     orderDirty: true,
     editingNoteId: null as string | null,
     lastCulling: { total: 0, visible: 0 } as CullingStats,
+    listeners: new Set<() => void>(),
   };
-  const ops = createSceneOps(canvasApp, buckets, state, afterSyncListeners);
+  const ops = createSceneOps(canvasApp, buckets, cullBuf, state);
+  const runCulling = (): void => {
+    state.lastCulling = cullSceneViews(canvasApp, buckets, cullBuf);
+  };
   const unbindHooks = wireSceneHooks(canvasApp, buckets, {
     markOrderDirty: () => (state.orderDirty = true),
     syncNow: ops.syncNow,
-    runCulling: () => (state.lastCulling = cullSceneViews(canvasApp, buckets.views)),
+    runCulling,
   });
+
+  const queryHitCandidates = (wx: number, wy: number, pad: number): Set<string> => {
+    buckets.spatial.queryRect({ x: wx - pad, y: wy - pad, w: pad * 2, h: pad * 2 }, hitScratch);
+    return hitScratch;
+  };
 
   return {
     syncNow: ops.syncNow,
     setOptimisticMove: ops.setOptimisticMove,
     clearOptimisticMove: ops.clearOptimisticMove,
-    hitTest,
-    hitTestShapeForSnap,
-    hitTestFrameAt,
+    setLodDetailEnabled: (enabled) => {
+      if (cullBuf.detailVisible !== enabled) {
+        cullBuf.detailVisible = enabled;
+        runCulling();
+      }
+    },
+    hitTest: (wx, wy, tol) => hitTest(wx, wy, tol, queryHitCandidates(wx, wy, (tol ?? 8) + 24)),
+    hitTestShapeForSnap: (wx, wy, excludeId) =>
+      hitTestShapeForSnap(wx, wy, excludeId, queryHitCandidates(wx, wy, 24)),
+    hitTestFrameAt: (wx, wy, excludeIds) =>
+      hitTestFrameAt(wx, wy, excludeIds, queryHitCandidates(wx, wy, 4)),
     getObjectBounds,
     getViewContainer: (id) => buckets.views.get(id)?.container ?? null,
     getCullingStats: () => state.lastCulling,
@@ -174,10 +251,11 @@ export function createSceneController(canvasApp: CanvasApp): SceneController {
       state.editingNoteId = id;
       if (id) buckets.views.get(id)?.view.setEditing?.(true);
     },
-    onAfterSync: (l) => (afterSyncListeners.add(l), () => afterSyncListeners.delete(l)),
+    onAfterSync: (l) => (state.listeners.add(l), () => state.listeners.delete(l)),
     getObjectCount: () => objects.size,
     destroy: () => (
       unbindHooks(),
+      buckets.spatial.clear(),
       buckets.views.forEach((e) => e.view.destroy()),
       buckets.views.clear()
     ),

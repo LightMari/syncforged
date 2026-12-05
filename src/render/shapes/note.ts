@@ -1,4 +1,4 @@
-import { Container, Graphics, Text, TextStyle } from 'pixi.js';
+import { BitmapText, Container, Graphics, TextStyle } from 'pixi.js';
 import type { CanvasObjectSnapshot } from '../../doc/schema.ts';
 import { getContrastInk, parseHexColor, type ShapeView } from './utils.ts';
 
@@ -7,7 +7,7 @@ const HEADER_HEIGHT = 10;
 
 function paintNoteCard(
   card: Graphics,
-  label: Text,
+  label: BitmapText,
   snap: CanvasObjectSnapshot,
   dims: { w: number; h: number }
 ): void {
@@ -19,7 +19,6 @@ function paintNoteCard(
   const r = Math.min(snap.radius, Math.min(w, h) / 2);
 
   card.clear();
-  card.roundRect(1, 2, w, h, r).fill({ color: 0x000000, alpha: 0.06 });
   card.roundRect(0, 0, w, h, r).fill({ color: fill, alpha: 1 });
   if (strokeHex !== 'none' && snap.strokeWidth > 0) {
     card.stroke({
@@ -32,10 +31,9 @@ function paintNoteCard(
   }
   card.roundRect(0, 0, w, Math.min(HEADER_HEIGHT, h), r).fill({ color: 0x171717, alpha: 0.035 });
 
-  label.style.fill = ink;
+  label.tint = ink;
   label.style.fontSize = snap.fontSize;
   label.style.lineHeight = Math.round(snap.fontSize * 1.4);
-  label.style.fontWeight = snap.fontWeight as TextStyle['fontWeight'];
   label.style.align = snap.textAlign;
   label.style.wordWrapWidth = Math.max(24, w - PADDING * 2);
 }
@@ -43,14 +41,13 @@ function paintNoteCard(
 export function createNoteView(): ShapeView {
   const container = new Container();
   const card = new Graphics();
-  const label = new Text({
+  const label = new BitmapText({
     text: '',
     style: new TextStyle({
-      fontFamily: 'Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif',
+      fontFamily: 'SyncForgeUI',
       fontSize: 15,
       lineHeight: 20,
-      fontWeight: '500',
-      fill: 0x171717,
+      fill: 0xffffff,
       wordWrap: true,
       wordWrapWidth: 160,
       breakWords: true,
@@ -63,6 +60,10 @@ export function createNoteView(): ShapeView {
   let prevKey = '';
   let prevText: string | undefined;
   let isEditing = false;
+  let detailVisible = true;
+  const syncLabelVis = (): void => {
+    label.visible = !isEditing && detailVisible && label.text.length > 0;
+  };
 
   return {
     container,
@@ -76,7 +77,7 @@ export function createNoteView(): ShapeView {
 
       const fillHex = snap.hasExplicitFill ? snap.fill : snap.color;
       const strokeHex = snap.hasExplicitStroke ? snap.stroke : 'none';
-      const styleKey = `${w}|${h}|${fillHex}|${strokeHex}|${snap.strokeWidth}|${snap.radius}|${snap.fontSize}|${snap.fontWeight}|${snap.textAlign}`;
+      const styleKey = `${w}|${h}|${fillHex}|${strokeHex}|${snap.strokeWidth}|${snap.radius}|${snap.fontSize}|${snap.textAlign}`;
       if (styleKey !== prevKey) {
         prevKey = styleKey;
         paintNoteCard(card, label, snap, { w, h });
@@ -86,14 +87,10 @@ export function createNoteView(): ShapeView {
         prevText = nextText;
         label.text = nextText;
       }
-      label.visible = !isEditing;
+      syncLabelVis();
     },
-    setEditing(editing: boolean) {
-      isEditing = editing;
-      label.visible = !editing;
-    },
-    destroy() {
-      container.destroy({ children: true });
-    },
+    setEditing: (editing: boolean) => ((isEditing = editing), syncLabelVis()),
+    setDetailVisible: (vis: boolean) => ((detailVisible = vis), syncLabelVis()),
+    destroy: () => container.destroy({ children: true }),
   };
 }

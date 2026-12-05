@@ -173,6 +173,7 @@ function hitTestSingle(snap: CanvasObjectSnapshot, wx: number, wy: number, tol: 
 
 function scanHitPass(opts: {
   orderedIds: string[];
+  candidates?: ReadonlySet<string>;
   wx: number;
   wy: number;
   tol: number;
@@ -180,8 +181,9 @@ function scanHitPass(opts: {
 }): string | null {
   for (let i = opts.orderedIds.length - 1; i >= 0; i--) {
     const id = opts.orderedIds[i];
-    const map = id ? objects.get(id) : undefined;
-    if (!id || !map) continue;
+    if (!id || (opts.candidates && !opts.candidates.has(id))) continue;
+    const map = objects.get(id);
+    if (!map) continue;
     const snap = readObjectSnapshot(map);
     if ((snap.type === 'frame') !== opts.wantFrames) continue;
     if (
@@ -199,12 +201,28 @@ function scanHitPass(opts: {
 export function hitTest(
   worldX: number,
   worldY: number,
-  tolerance = SNAP_TOLERANCE_PX
+  tolerance = SNAP_TOLERANCE_PX,
+  candidates?: ReadonlySet<string>
 ): string | null {
+  if (candidates && candidates.size === 0) return null;
   const orderedIds = getOrderedObjectIds();
   return (
-    scanHitPass({ orderedIds, wx: worldX, wy: worldY, tol: tolerance, wantFrames: false }) ??
-    scanHitPass({ orderedIds, wx: worldX, wy: worldY, tol: tolerance, wantFrames: true })
+    scanHitPass({
+      orderedIds,
+      candidates,
+      wx: worldX,
+      wy: worldY,
+      tol: tolerance,
+      wantFrames: false,
+    }) ??
+    scanHitPass({
+      orderedIds,
+      candidates,
+      wx: worldX,
+      wy: worldY,
+      tol: tolerance,
+      wantFrames: true,
+    })
   );
 }
 
@@ -224,12 +242,14 @@ function isEligibleSnapCandidate(snap: CanvasObjectSnapshot, wx: number, wy: num
 export function hitTestShapeForSnap(
   worldX: number,
   worldY: number,
-  excludeId?: string
+  excludeId?: string,
+  candidates?: ReadonlySet<string>
 ): string | null {
+  if (candidates && candidates.size === 0) return null;
   const orderedIds = getOrderedObjectIds();
   for (let i = orderedIds.length - 1; i >= 0; i--) {
     const id = orderedIds[i];
-    if (!id || id === excludeId) continue;
+    if (!id || id === excludeId || (candidates && !candidates.has(id))) continue;
     const map = objects.get(id);
     if (map && isEligibleSnapCandidate(readObjectSnapshot(map), worldX, worldY)) return id;
   }
@@ -241,16 +261,26 @@ function isEligibleFrameTarget(snap: CanvasObjectSnapshot, wx: number, wy: numbe
   return wx >= snap.x && wx <= snap.x + snap.w && wy >= snap.y && wy <= snap.y + snap.h;
 }
 
+function isFrameCandidateEligible(
+  id: string | undefined,
+  excludeIds: Set<string> | undefined,
+  candidates: ReadonlySet<string> | undefined
+): id is string {
+  return Boolean(id && !excludeIds?.has(id) && (!candidates || candidates.has(id)));
+}
+
 /** Returns the topmost unlocked visible frame containing `(worldX, worldY)`, if any. */
 export function hitTestFrameAt(
   worldX: number,
   worldY: number,
-  excludeIds?: Set<string>
+  excludeIds?: Set<string>,
+  candidates?: ReadonlySet<string>
 ): string | null {
+  if (candidates && candidates.size === 0) return null;
   const orderedIds = getOrderedObjectIds();
   for (let i = orderedIds.length - 1; i >= 0; i--) {
     const id = orderedIds[i];
-    if (!id || excludeIds?.has(id)) continue;
+    if (!isFrameCandidateEligible(id, excludeIds, candidates)) continue;
     const map = objects.get(id);
     if (map && isEligibleFrameTarget(readObjectSnapshot(map), worldX, worldY)) return id;
   }

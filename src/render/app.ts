@@ -1,10 +1,15 @@
 /**
  * PixiJS v8 application bootstrap, world camera transforms, and layer hierarchy.
  */
-import { Application, Container, Graphics } from 'pixi.js';
+import { Application, BitmapFont, Container } from 'pixi.js';
 import { MAX_ZOOM, MIN_ZOOM } from '../constants.ts';
 import { getThemeTokens } from '../tokens.ts';
-import { bindCanvasCameraInput, drawCanvasGrid } from './app-grid.ts';
+import {
+  bindCanvasCameraInput,
+  createCachedGridLayer,
+  drawCanvasGrid,
+  type CachedGridState,
+} from './app-grid.ts';
 
 interface CameraState {
   x: number;
@@ -54,9 +59,25 @@ function computeFitCamera(
   };
 }
 
+let bitmapFontInstalled = false;
+
+function ensureSharedBitmapFont(): void {
+  if (bitmapFontInstalled) return;
+  bitmapFontInstalled = true;
+  BitmapFont.install({
+    name: 'SyncForgeUI',
+    style: {
+      fontFamily: 'Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif',
+      fontSize: 28,
+      fontWeight: '500',
+      fill: '#ffffff',
+    },
+  });
+}
+
 async function initPixiStage(host: HTMLElement): Promise<{
   app: Application;
-  gridLayer: Graphics;
+  gridLayer: CachedGridState;
   world: Container;
   sceneLayer: Container;
   previewLayer: Container;
@@ -66,22 +87,23 @@ async function initPixiStage(host: HTMLElement): Promise<{
   await app.init({
     resizeTo: host,
     background: getThemeTokens().bgCanvas,
-    antialias: true,
+    antialias: false,
     resolution: Math.min(window.devicePixelRatio || 1, 2),
     autoDensity: true,
   });
+  ensureSharedBitmapFont();
   app.canvas.style.display = 'block';
   app.canvas.style.width = '100%';
   app.canvas.style.height = '100%';
   host.appendChild(app.canvas);
 
-  const gridLayer = new Graphics();
-  const world = new Container();
+  const gridLayer = createCachedGridLayer();
+  const world = new Container({ isRenderGroup: true });
   const sceneLayer = new Container();
   const previewLayer = new Container();
   const overlayLayer = new Container();
   world.addChild(sceneLayer, previewLayer);
-  app.stage.addChild(gridLayer, world, overlayLayer);
+  app.stage.addChild(gridLayer.root, world, overlayLayer);
   world.position.set(host.clientWidth * 0.5, host.clientHeight * 0.5);
   return { app, gridLayer, world, sceneLayer, previewLayer, overlayLayer };
 }

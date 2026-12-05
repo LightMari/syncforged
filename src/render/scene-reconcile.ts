@@ -20,6 +20,7 @@ import {
   type ReverseDeps,
 } from './scene-deps.ts';
 import { computeSnapshotBounds, resolveEndpointBounds } from './scene-hit.ts';
+import type { SpatialIndex } from './spatial-index.ts';
 import { createArrowView } from './shapes/arrow.ts';
 import { createEllipseView } from './shapes/ellipse.ts';
 import { createFrameView, type FrameShapeView } from './shapes/frame.ts';
@@ -50,6 +51,7 @@ export interface SceneSyncBuckets {
   mountDirtyIds: Set<string>;
   optimisticIds: Set<string>;
   deps: ReverseDeps;
+  spatial: SpatialIndex;
 }
 
 const VIEW_FACTORIES: Record<ShapeType, () => ShapeView> = {
@@ -169,6 +171,7 @@ function upsertSingleView(
   }
 
   updateReverseDeps(b.deps, snap, id);
+  b.spatial.upsert(id, entry.bounds);
   entry.view.update(snap, resolveEndpointBounds);
   b.mountDirtyIds.add(id);
   return added;
@@ -206,6 +209,7 @@ export function removeDestroyedViews(b: SceneSyncBuckets): void {
       b.views.delete(id);
     }
     updateReverseDeps(b.deps, null, id);
+    b.spatial.remove(id);
     b.mountDirtyIds.delete(id);
   }
   b.removedIds.clear();
