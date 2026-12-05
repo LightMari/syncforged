@@ -313,3 +313,77 @@ test('two-window offline catch-up card summarizes teammate edits and supports Sh
     await ctxB.close();
   }
 });
+
+test('display name popup pre-fills current name and text color updates live across palette, properties, and dark theme', async ({
+  page,
+}) => {
+  await page.goto('/?room=');
+  await page.waitForFunction(() => Boolean(window.__syncforge?.scene && window.__syncforge?.tools));
+
+  // Dismiss empty-room modal if shown
+  const roomModal = page.locator('[data-role="room-modal"]');
+  if (await roomModal.isVisible()) await page.keyboard.press('Escape');
+
+  // 1. Open display name popup from topbar -> input matches topbar username (e.g. Editor-XXX)
+  const topbarName = (await page.locator('[data-role="username"]').textContent())?.trim() ?? '';
+  expect(topbarName).toBeTruthy();
+  await page.click('[data-role="user"]');
+  const modalInput = page.locator('.sf-modal-card input.sf-modal-input').first();
+  await expect(modalInput).toBeVisible();
+  await expect(modalInput).toHaveValue(topbarName);
+
+  // Rename to Asma -> reopen popup -> popup input shows "Asma"
+  await modalInput.fill('Asma');
+  await page.locator('.sf-modal-card button[type="submit"]').first().click();
+  await expect(page.locator('[data-role="username"]')).toHaveText('Asma');
+  await page.click('[data-role="user"]');
+  await expect(modalInput).toHaveValue('Asma');
+  await page.keyboard.press('Escape');
+
+  // 2. Select Rose swatch in palette -> create Text object -> fill matches #FCE7F3, Properties shows "Text color"
+  await page.click('button[aria-label="Color Rose"]');
+  await page.click('[data-tool="text"]');
+  await page.mouse.click(480, 320);
+  const textEditor = page.locator('.sf-note-editor');
+  await expect(textEditor).toBeVisible();
+  await textEditor.fill('Hello Color');
+  await page.keyboard.press('Escape');
+
+  const textId = await page.evaluate(() => {
+    for (const [id, m] of window.__syncforge!.objects.entries()) {
+      if (m.get('type') === 'text') return id;
+    }
+    return '';
+  });
+  expect(textId).toBeTruthy();
+  await expect(page.locator('[data-role="fill-label"]')).toHaveText('Text color');
+  await expect(page.locator('[data-field="fill"]')).toHaveValue('#FCE7F3');
+
+  // Change text color via Properties hex input -> updates doc & Pixi BitmapText tint
+  const fillInput = page.locator('[data-field="fill"]');
+  await fillInput.fill('#2563EB');
+  await fillInput.press('Tab');
+  await expect(fillInput).toHaveValue('#2563EB');
+
+  const tintHex = await page.evaluate((id) => {
+    const view = window.__syncforge!.scene.getViewContainer(id);
+    const label = view?.children[1] as { tint?: number } | undefined;
+    return label?.tint?.toString(16).padStart(6, '0').toUpperCase() ?? '';
+  }, textId);
+  expect(tintHex).toBe('2563EB');
+
+  // Clear fill to 'none' & toggle Dark theme -> resolves cleanly to dark theme light ink (#EDEDED)
+  await page.click('[data-action="clear-fill"]');
+  await page.evaluate(() => {
+    document.documentElement.dataset.theme = 'dark';
+  });
+  await expect
+    .poll(() =>
+      page.evaluate((id) => {
+        const view = window.__syncforge!.scene.getViewContainer(id);
+        const label = view?.children[1] as { tint?: number } | undefined;
+        return label?.tint?.toString(16).padStart(6, '0').toUpperCase() ?? '';
+      }, textId)
+    )
+    .toBe('EDEDED');
+});

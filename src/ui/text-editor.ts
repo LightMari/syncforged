@@ -4,12 +4,28 @@ import { getNoteYText, objects, readObjectSnapshot } from '../doc/schema.ts';
 import type { CanvasApp } from '../render/app.ts';
 import type { SceneController } from '../render/scene.ts';
 import { getContrastInk } from '../render/shapes/utils.ts';
+import { getThemeTokens } from '../tokens.ts';
 
 export interface NoteTextEditor {
   open(noteId: string): void;
   close(): void;
   getEditingId(): string | null;
   destroy(): void;
+}
+
+function resolveTextBoxInk(snap: ReturnType<typeof readObjectSnapshot>): string {
+  if (snap.hasExplicitFill && snap.fill !== 'none') return snap.fill;
+  if (snap.hasExplicitStroke && snap.stroke !== 'none') return snap.stroke;
+  if (!snap.hasExplicitFill && snap.color && snap.color !== 'none') return snap.color;
+  return getThemeTokens().textPrimary;
+}
+
+function resolveEditorInk(snap: ReturnType<typeof readObjectSnapshot>): string {
+  if (snap.type === 'text') return resolveTextBoxInk(snap);
+  const fillHex = snap.hasExplicitFill ? snap.fill : snap.color;
+  return getContrastInk(fillHex === 'none' ? '#FEF3C7' : fillHex) === 0x111318
+    ? '#111318'
+    : '#f8fafc';
 }
 
 function positionTextareaOverObject(
@@ -23,14 +39,6 @@ function positionTextareaOverObject(
   const cam = canvasApp.getCamera();
   const screenPos = canvasApp.worldToScreen(snap.x, snap.y);
   const isTextObj = snap.type === 'text';
-  const fillHex = snap.hasExplicitFill ? snap.fill : snap.color;
-  const ink = isTextObj
-    ? fillHex === 'none'
-      ? '#f8fafc'
-      : fillHex
-    : getContrastInk(fillHex === 'none' ? '#FFD34A' : fillHex) === 0x111318
-      ? '#111318'
-      : '#f8fafc';
 
   textarea.style.left = `${screenPos.x}px`;
   textarea.style.top = `${screenPos.y}px`;
@@ -42,7 +50,7 @@ function positionTextareaOverObject(
   textarea.style.fontWeight = snap.fontWeight;
   textarea.style.textAlign = snap.textAlign;
   textarea.style.transform = `scale(${cam.zoom}) rotate(${snap.rotation}deg)`;
-  textarea.style.color = ink;
+  textarea.style.color = resolveEditorInk(snap);
   textarea.style.background = 'transparent';
   return true;
 }

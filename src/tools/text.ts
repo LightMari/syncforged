@@ -19,19 +19,22 @@ export function createTextTool(ctx: ToolContext): ToolHandler {
         .rect(box.x, box.y, Math.max(40, box.w), Math.max(28, box.h))
         .stroke({ color, width: 1.5, alpha: 0.75 });
     },
-    buildCreateInput: (box, toolCtx) => ({
-      type: 'text',
-      ...box,
-      color: '#171717',
-      fill: '#171717',
-      stroke: 'none',
-      strokeWidth: 0,
-      fontSize: 20,
-      fontWeight: '500',
-      textAlign: 'left',
-      text: '',
-      createdBy: toolCtx.getUserName(),
-    }),
+    buildCreateInput: (box, toolCtx) => {
+      const textColor = toolCtx.getActiveColor();
+      return {
+        type: 'text',
+        ...box,
+        color: textColor,
+        fill: textColor,
+        stroke: 'none',
+        strokeWidth: 0,
+        fontSize: 20,
+        fontWeight: '500',
+        textAlign: 'left',
+        text: '',
+        createdBy: toolCtx.getUserName(),
+      };
+    },
     onCreated: (id, _box, toolCtx) => toolCtx.openNoteEditor(id),
   });
 }

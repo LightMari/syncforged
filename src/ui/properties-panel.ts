@@ -62,6 +62,7 @@ function syncAppearanceToDom(dom: PropertiesDom, snaps: CanvasObjectSnapshot[]):
   const fillVal = commonValue(snaps, (s) => s.fill);
   setInputVal(dom.fillIn, fillVal);
   if (fillVal !== 'mixed' && HEX_RE.test(fillVal)) dom.fillPickerIn.value = fillVal;
+  dom.fillLabelEl.textContent = snaps.every((s) => s.type === 'text') ? 'Text color' : 'Fill';
 
   const strokeVal = commonValue(snaps, (s) => s.stroke);
   setInputVal(dom.strokeIn, strokeVal);

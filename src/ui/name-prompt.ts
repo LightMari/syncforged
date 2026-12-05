@@ -81,10 +81,12 @@ export function createUserNameController(
     onRequestClose: close,
   });
   const prompt = (force = false): void => {
-    if (!force && stored.length > 0) return;
-    input.value = stored || '';
+    const saved = localStorage.getItem(STORAGE_KEY)?.trim() ?? '';
+    if (!force && saved.length > 0) return;
+    input.value = currentName;
     backdrop.style.display = 'flex';
     focusTrap.activate(input);
+    input.select();
   };
 
   card.addEventListener('submit', (e) => {

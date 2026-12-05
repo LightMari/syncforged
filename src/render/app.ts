@@ -143,6 +143,15 @@ function buildCameraApi(
   return { getCamera, emitCamera, setCamera, zoomBy };
 }
 
+function observeThemeRedraw(app: Application, redraw: () => void): () => void {
+  const obs = new MutationObserver(() => {
+    app.renderer.background.color = getThemeTokens().bgCanvas;
+    redraw();
+  });
+  obs.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
+  return () => obs.disconnect();
+}
+
 /** Initializes the PixiJS `Application`, world stage layers, and pan/zoom controls. */
 export async function createCanvasApp(host: HTMLElement): Promise<CanvasApp> {
   const { app, gridLayer, world, sceneLayer, previewLayer, overlayLayer } =
@@ -159,6 +168,7 @@ export async function createCanvasApp(host: HTMLElement): Promise<CanvasApp> {
 
   const resizeObserver = new ResizeObserver(redraw);
   resizeObserver.observe(host);
+  const unbindTheme = observeThemeRedraw(app, redraw);
   const input = bindCanvasCameraInput(app, world, emitCamera);
   redraw();
 
@@ -192,6 +202,7 @@ export async function createCanvasApp(host: HTMLElement): Promise<CanvasApp> {
       () => cameraListeners.delete(listener)
     ),
     destroy: () => (
+      unbindTheme(),
       resizeObserver.disconnect(),
       input.destroy(),
       app.destroy(true, { children: true })

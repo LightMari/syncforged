@@ -1,6 +1,14 @@
 import { BitmapText, Container, Graphics, TextStyle } from 'pixi.js';
 import type { CanvasObjectSnapshot } from '../../doc/schema.ts';
+import { getThemeMode, getThemeTokens } from '../../tokens.ts';
 import { parseHexColor, type ShapeView } from './utils.ts';
+
+function resolveTextHex(snap: CanvasObjectSnapshot): string {
+  if (snap.hasExplicitFill && snap.fill !== 'none') return snap.fill;
+  if (snap.hasExplicitStroke && snap.stroke !== 'none') return snap.stroke;
+  if (!snap.hasExplicitFill && snap.color && snap.color !== 'none') return snap.color;
+  return getThemeTokens().textPrimary;
+}
 
 export function createTextView(): ShapeView {
   const container = new Container();
@@ -39,11 +47,11 @@ export function createTextView(): ShapeView {
       container.rotation = (snap.rotation * Math.PI) / 180;
       container.alpha = snap.opacity;
 
-      const fillHex = snap.hasExplicitFill ? snap.fill : snap.color;
-      const key = `${w}|${h}|${fillHex}|${snap.fontSize}|${snap.textAlign}`;
+      const resolvedHex = resolveTextHex(snap);
+      const key = `${w}|${h}|${resolvedHex}|${snap.fontSize}|${snap.textAlign}|${getThemeMode()}`;
       if (key !== prevKey) {
         prevKey = key;
-        label.tint = fillHex === 'none' ? 0x171717 : parseHexColor(fillHex, 0x171717);
+        label.tint = parseHexColor(resolvedHex, 0x171717);
         label.style.fontSize = snap.fontSize;
         label.style.lineHeight = Math.round(snap.fontSize * 1.35);
         label.style.align = snap.textAlign;

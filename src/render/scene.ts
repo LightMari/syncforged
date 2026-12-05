@@ -237,6 +237,21 @@ function createInitialBuckets(): SceneSyncBuckets {
   };
 }
 
+function observeThemeRefresh(
+  buckets: SceneSyncBuckets,
+  syncNow: (forceAll?: boolean) => void
+): () => void {
+  if (typeof MutationObserver === 'undefined' || typeof document === 'undefined') {
+    return () => undefined;
+  }
+  const obs = new MutationObserver(() => {
+    for (const id of buckets.views.keys()) buckets.dirtyIds.add(id);
+    syncNow(true);
+  });
+  obs.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
+  return () => obs.disconnect();
+}
+
 /** Creates the PixiJS scene reconciler synced with the board Y.Doc. */
 export function createSceneController(canvasApp: CanvasApp): SceneController {
   const buckets = createInitialBuckets();
@@ -261,12 +276,12 @@ export function createSceneController(canvasApp: CanvasApp): SceneController {
     syncNow: ops.syncNow,
     runCulling,
   });
+  const unbindTheme = observeThemeRefresh(buckets, ops.syncNow);
 
-  const queryHitCandidates = (wx: number, wy: number, pad: number): Set<string> => {
+  const qHits = (wx: number, wy: number, pad: number): Set<string> => {
     buckets.spatial.queryRect({ x: wx - pad, y: wy - pad, w: pad * 2, h: pad * 2 }, hitScratch);
     return hitScratch;
   };
-
   return {
     syncNow: ops.syncNow,
     setOptimisticMove: ops.setOptimisticMove,
@@ -277,11 +292,9 @@ export function createSceneController(canvasApp: CanvasApp): SceneController {
         runCulling();
       }
     },
-    hitTest: (wx, wy, tol) => hitTest(wx, wy, tol, queryHitCandidates(wx, wy, (tol ?? 8) + 24)),
-    hitTestShapeForSnap: (wx, wy, excludeId) =>
-      hitTestShapeForSnap(wx, wy, excludeId, queryHitCandidates(wx, wy, 24)),
-    hitTestFrameAt: (wx, wy, excludeIds) =>
-      hitTestFrameAt(wx, wy, excludeIds, queryHitCandidates(wx, wy, 4)),
+    hitTest: (wx, wy, tol) => hitTest(wx, wy, tol, qHits(wx, wy, (tol ?? 8) + 24)),
+    hitTestShapeForSnap: (wx, wy, ex) => hitTestShapeForSnap(wx, wy, ex, qHits(wx, wy, 24)),
+    hitTestFrameAt: (wx, wy, ex) => hitTestFrameAt(wx, wy, ex, qHits(wx, wy, 4)),
     getObjectBounds,
     getViewContainer: (id) => buckets.views.get(id)?.container ?? null,
     getCullingStats: () => state.lastCulling,
@@ -293,6 +306,7 @@ export function createSceneController(canvasApp: CanvasApp): SceneController {
     onAfterSync: (l) => (state.listeners.add(l), () => state.listeners.delete(l)),
     getObjectCount: () => objects.size,
     destroy: () => (
+      unbindTheme(),
       unbindHooks(),
       buckets.spatial.clear(),
       buckets.views.forEach((e) => e.view.destroy()),

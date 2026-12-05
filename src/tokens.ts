@@ -123,6 +123,12 @@ export const COLLABORATOR_PALETTE = [
   '#0284C7',
 ] as const;
 
-export function getThemeTokens(mode: ThemeMode = 'light'): ThemePalette {
+export function getThemeMode(): ThemeMode {
+  return typeof document !== 'undefined' && document.documentElement.dataset.theme === 'dark'
+    ? 'dark'
+    : 'light';
+}
+
+export function getThemeTokens(mode: ThemeMode = getThemeMode()): ThemePalette {
   return mode === 'dark' ? DARK_THEME : LIGHT_THEME;
 }

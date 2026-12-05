@@ -74,7 +74,7 @@ function buildStyleSectionsHtml(): string {
         </div>
       </div>
       <div class="sf-prop-section" data-section="fill">
-        <div class="sf-prop-label-row"><span class="sf-prop-label">Fill</span><button type="button" class="sf-mini-btn" data-action="clear-fill">None</button></div>
+        <div class="sf-prop-label-row"><span class="sf-prop-label" data-role="fill-label">Fill</span><button type="button" class="sf-mini-btn" data-action="clear-fill">None</button></div>
         <div class="sf-color-row">
           <input type="color" class="sf-color-picker" data-field="fill-picker" aria-label="Fill color picker" />
           <input type="text" class="sf-prop-input sf-hex-input" data-field="fill" placeholder="#FEF3C7 or none" aria-label="Fill hex color" />
@@ -153,6 +153,7 @@ export function queryPropertiesDom(panel: HTMLElement) {
     emptyEl: qs(panel, '[data-role="empty"]'),
     bodyEl: qs(panel, '[data-role="body"]'),
     fillSection: qs(panel, '[data-section="fill"]'),
+    fillLabelEl: qs(panel, '[data-role="fill-label"]'),
     textSection: qs(panel, '[data-section="text"]'),
     frameSection: qs(panel, '[data-section="frame"]'),
     groupSection: qs(panel, '[data-section="group"]'),
