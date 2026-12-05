@@ -19,6 +19,7 @@ import { createPropertiesPanel } from './ui/properties-panel.ts';
 import { createLayersPanel } from './ui/layers-panel.ts';
 import { createAdhocPanel, type AdhocPanelHandle } from './ui/adhocPanel.ts';
 import { setupImageDrop } from './ui/drop-image.ts';
+import { createCatchupCard, type CatchupCardHandle } from './ui/catchup-card.ts';
 import { announceLive, mountLiveAnnouncer } from './ui/live-region.ts';
 import { createSyncProvider, type SyncController } from './sync/provider.ts';
 import { createAdhocProvider, type AdhocProvider } from './sync/adhocProvider.ts';
@@ -45,6 +46,7 @@ interface DebugApi {
   statusBar: StatusBarHandle;
   roomModal: RoomModalHandle;
   adhocPanel: AdhocPanelHandle;
+  catchupCard: CatchupCardHandle;
   proofPanel: ProofPanelHandle;
   userController: UserNameController;
 }
@@ -80,7 +82,28 @@ function exposeDebugHandle(api: DebugApi): void {
   (window as unknown as { __syncforge?: DebugApi }).__syncforge = api;
 }
 
-function exposePanelsAndHints(opts: {
+function wireCatchupUi(opts: {
+  mainEl: HTMLElement;
+  canvasApp: CanvasApp;
+  scene: SceneController;
+  toolManager: ToolManager;
+  sync: SyncController;
+  adhoc: AdhocProvider;
+  getUserName: () => string;
+}): CatchupCardHandle {
+  const catchupCard = createCatchupCard({
+    host: opts.mainEl,
+    canvasApp: opts.canvasApp,
+    scene: opts.scene,
+    toolManager: opts.toolManager,
+    getUserName: opts.getUserName,
+  });
+  opts.sync.onCatchupReady((cycle) => catchupCard.presentCycle(cycle));
+  opts.adhoc.onCatchupReady((cycle) => catchupCard.presentCycle(cycle));
+  return catchupCard;
+}
+
+interface ExposePanelsOpts {
   mainEl: HTMLElement;
   roomId: string;
   hasExplicitRoom: boolean;
@@ -93,45 +116,42 @@ function exposePanelsAndHints(opts: {
   statusBar: StatusBarHandle;
   roomModal: RoomModalHandle;
   getUserName: () => string;
-}) {
-  const {
-    mainEl,
-    roomId,
-    hasExplicitRoom,
-    canvasApp,
-    scene,
-    sync,
-    adhoc,
-    toolManager,
-    awareness,
-    statusBar,
-    roomModal,
-    getUserName,
-  } = opts;
+}
+
+function exposePanelsAndHints(opts: ExposePanelsOpts) {
   const adhocPanel = createAdhocPanel({
     host: document.body,
-    roomId,
-    sync,
-    adhoc,
-    awareness,
-    getUserName,
+    roomId: opts.roomId,
+    sync: opts.sync,
+    adhoc: opts.adhoc,
+    awareness: opts.awareness,
+    getUserName: opts.getUserName,
   });
-  statusBar.onAdhocClick(() => adhocPanel.toggle());
-  mountWebRTCP2PPanel(adhocPanel.getP2PContainer(), adhoc, getUserName);
+  opts.statusBar.onAdhocClick(() => adhocPanel.toggle());
+  mountWebRTCP2PPanel(adhocPanel.getP2PContainer(), opts.adhoc, opts.getUserName);
 
-  createUserList(mainEl, statusBar.getRightGroupElement(), awareness, {
-    roomId,
-    onCopyInvite: (btn) => roomModal.copyInviteLink(btn),
-    onManageRoom: () => roomModal.open(),
+  const catchupCard = wireCatchupUi(opts);
+
+  createUserList(opts.mainEl, opts.statusBar.getRightGroupElement(), opts.awareness, {
+    roomId: opts.roomId,
+    onCopyInvite: (btn) => opts.roomModal.copyInviteLink(btn),
+    onManageRoom: () => opts.roomModal.open(),
   });
-  createEmptyHint(mainEl, scene, {
-    hasRoom: hasExplicitRoom,
-    onCreateRoom: () => roomModal.createRoom(),
-    onOpenRooms: () => roomModal.open('join'),
+  createEmptyHint(opts.mainEl, opts.scene, {
+    hasRoom: opts.hasExplicitRoom,
+    onCreateRoom: () => opts.roomModal.createRoom(),
+    onOpenRooms: () => opts.roomModal.open('join'),
   });
-  setupImageDrop({ overlayParent: mainEl, canvasApp, scene, toolManager, getUserName });
-  if (!hasExplicitRoom) roomModal.open('create');
-  return adhocPanel;
+  setupImageDrop({
+    overlayParent: opts.mainEl,
+    canvasApp: opts.canvasApp,
+    scene: opts.scene,
+    toolManager: opts.toolManager,
+    getUserName: opts.getUserName,
+    onImportCatchup: (cycle) => catchupCard.presentCycle(cycle),
+  });
+  if (!opts.hasExplicitRoom) opts.roomModal.open('create');
+  return { adhocPanel, catchupCard };
 }
 
 function setupRoomAndAwareness(opts: {
@@ -194,7 +214,7 @@ function mountPanelsAndRooms(opts: MountPanelsOpts): void {
   const statusBar = createStatusBar(document.body, opts.canvasApp, opts.scene, opts.userController);
   wireSyncStatusBar(opts.sync, opts.adhoc, statusBar);
   const ctx = setupRoomAndAwareness({ ...opts, statusBar });
-  const adhocPanel = exposePanelsAndHints({ ...opts, ...ctx, statusBar });
+  const { adhocPanel, catchupCard } = exposePanelsAndHints({ ...opts, ...ctx, statusBar });
   exposeDebugHandle({
     doc,
     objects,
@@ -212,6 +232,7 @@ function mountPanelsAndRooms(opts: MountPanelsOpts): void {
     statusBar,
     roomModal: ctx.roomModal,
     adhocPanel,
+    catchupCard,
     proofPanel: ctx.proofPanel,
     userController: opts.userController,
   });

@@ -22,7 +22,7 @@ export default defineConfig({
       timeout: 15_000,
     },
     {
-      command: 'VITE_WS_URL=ws://127.0.0.1:2244 npx vite --host 127.0.0.1 --port 4183 --strictPort',
+      command: 'VITE_WS_URL=ws://127.0.0.1:2244 npx vite --host 127.0.0.1 --port 4183 --strictPort --bypass-lock',
       url: 'http://127.0.0.1:4183/',
       reuseExistingServer: false,
       timeout: 20_000,

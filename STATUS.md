@@ -1,10 +1,10 @@
 # STATUS (agents update this after every task)
 
 ## RESUME POINT
-- **Last finished task:** S3 — Added optional `lastEditedBy` field (`src/doc/schema.ts`, `src/doc/editor-meta.ts`) stamped atomically inside each mutation transaction without altering per-user undo, split `api-write.ts`/`api-text.ts`, wired `setActiveEditorName` in `src/main.ts`, and implemented pure template sentence builder `src/sync/catchup-summary.ts` (`53/53` Vitest tests).
-- **Task in progress:** S4 — Catch-up card UI under top bar (`role="region"`, `aria-live="polite"`, Details toggle, Show changes fit & 2s pulse, Next/Previous stepping, Esc dismiss, Ad Hoc join & image import hooks).
-- **Files touched in S3:** `src/doc/{schema,api,api-hierarchy,api-write,api-text,editor-meta}.ts`, `src/main.ts`, `src/sync/{catchup-diff,catchup-summary}.ts`, `tests/catchup-summary.test.ts`, `STATUS.md`.
-- **Next 3 tasks:** S4 (Catch-up card UI + Show/Next/Previous + Ad Hoc/import), S5 (Verify two-window offline demo, 500-obj diff/FPS, keyboard/a11y).
+- **Last finished task:** S4 — Built catch-up card UI (`src/ui/catchup-card.ts` + `src/render/highlight-pulse.ts` + token CSS in `src/style.css`) anchored under top bar with `role="region"`, `aria-live="polite"`, `Show changes` (`zoomToFit` + 2s outline pulse respecting `prefers-reduced-motion`), `Prev`/`Next` stepper, collapsible `Details` with jump-to-object, `Escape` dismiss, XSS-safe `textContent` rendering, and Ad Hoc join (`src/sync/adhocProvider.ts`) & file import (`src/ui/drop-image.ts`) triggers.
+- **Task in progress:** S5 — Verify two-window offline catch-up demo + reload-while-offline + `Show`/`Next`/`Esc` + axe-core a11y + 500-object diff timing & FPS check; update `STATUS.md`.
+- **Files touched in S4:** `src/ui/{catchup-card,drop-image,image-file-utils}.ts`, `src/render/highlight-pulse.ts`, `src/sync/{adhocProvider,adhoc-packets}.ts`, `src/main.ts`, `src/style.css`, `playwright.config.ts`, `STATUS.md`.
+- **Next 3 tasks:** S5 (Add E2E two-window catch-up + a11y test, measure 500-obj diff + FPS, run full `verify`, record final `STATUS.md`).
 
 ## Task Table
 
@@ -37,6 +37,7 @@
 | S1 | Antigravity | done | Catch-up snapshots (`baseline`, `preMerge`, `merged`), IDB reload persistence, `provider.ts` hooks |
 | S2 | Antigravity | done | Pure diff + overlap classification (`catchup-diff.ts`, `catchup-diff.test.ts`, `<50ms` for 1000 objs) |
 | S3 | Antigravity | done | `lastEditedBy` per-field inside transactions + `catchup-summary.ts` (`53/53` tests passing) |
+| S4 | Antigravity | done | Accessible catch-up card UI (`catchup-card.ts`), 2s Pixi pulse (`highlight-pulse.ts`), Ad Hoc + import hooks |
 
 ## Measured results (fill with real numbers only)
 - FPS @100 / 500 / 1000 objects (pre-Figma O8): `10.7` / `10.9` / `11.2` avg FPS while panning continuously in headless Chrome (empty 0-obj baseline: `11.1` FPS; culled visible `48/100`, `42/500`, `48/1000`).

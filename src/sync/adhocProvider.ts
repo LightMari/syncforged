@@ -7,10 +7,18 @@ import * as awarenessProtocol from 'y-protocols/awareness';
 import * as encoding from 'lib0/encoding';
 import * as decoding from 'lib0/decoding';
 import type { SyncMode, Transport } from './transport/types.ts';
-
-const MESSAGE_SYNC = 0;
-const MESSAGE_AWARENESS = 1;
-const MESSAGE_QUERY_AWARENESS = 3;
+import { takeBoardSnapshot, type BoardSnapshot, type CatchupCycle } from './catchup-snapshots.ts';
+import {
+  MESSAGE_AWARENESS,
+  MESSAGE_QUERY_AWARENESS,
+  MESSAGE_SYNC,
+  buildAwarenessPayload,
+  buildSyncPayload,
+  sendFullAwareness,
+  sendQueryAwareness,
+  sendSyncStep1,
+  trackAwarenessIds,
+} from './adhoc-packets.ts';
 
 /** Status descriptor for a single connected Ad Hoc transport. */
 interface AdhocPeerInfo {
@@ -33,6 +41,7 @@ interface AttachedTransport {
   controlledAwarenessIds: Set<number>;
   synced: boolean;
   repliedStep1: boolean;
+  joinBaseline?: BoardSnapshot;
   unsubs: Array<() => void>;
 }
 
@@ -45,6 +54,7 @@ export interface AdhocProvider {
   clearTransports(): void;
   clearError(): void;
   onStateChange(listener: (state: AdhocState) => void): () => void;
+  onCatchupReady(listener: (cycle: CatchupCycle) => void): () => void;
   destroy(): void;
 }
 
@@ -53,42 +63,8 @@ interface RelayContext {
   awareness: awarenessProtocol.Awareness;
   attached: Map<string, AttachedTransport>;
   emitState: () => void;
+  emitCatchup: (cycle: CatchupCycle) => void;
   setError: (msg: string | null) => void;
-}
-
-function sendSyncStep1(doc: Y.Doc, entry: AttachedTransport): void {
-  if (!entry.transport.isOpen()) return;
-  const encoder = encoding.createEncoder();
-  encoding.writeVarUint(encoder, MESSAGE_SYNC);
-  syncProtocol.writeSyncStep1(encoder, doc);
-  entry.transport.send(encoding.toUint8Array(encoder));
-}
-
-function sendFullAwareness(awareness: awarenessProtocol.Awareness, entry: AttachedTransport): void {
-  if (!entry.transport.isOpen()) return;
-  const states = Array.from(awareness.getStates().keys());
-  if (states.length === 0) return;
-  const encoder = encoding.createEncoder();
-  encoding.writeVarUint(encoder, MESSAGE_AWARENESS);
-  encoding.writeVarUint8Array(encoder, awarenessProtocol.encodeAwarenessUpdate(awareness, states));
-  entry.transport.send(encoding.toUint8Array(encoder));
-}
-
-function sendQueryAwareness(entry: AttachedTransport): void {
-  if (!entry.transport.isOpen()) return;
-  const encoder = encoding.createEncoder();
-  encoding.writeVarUint(encoder, MESSAGE_QUERY_AWARENESS);
-  entry.transport.send(encoding.toUint8Array(encoder));
-}
-
-function trackAwarenessIds(
-  entry: AttachedTransport,
-  localId: number,
-  diff: { added: number[]; updated: number[]; removed: number[] }
-): void {
-  for (const cid of diff.added) if (cid !== localId) entry.controlledAwarenessIds.add(cid);
-  for (const cid of diff.updated) if (cid !== localId) entry.controlledAwarenessIds.add(cid);
-  for (const cid of diff.removed) entry.controlledAwarenessIds.delete(cid);
 }
 
 function releaseAwareness(awareness: awarenessProtocol.Awareness, entry: AttachedTransport): void {
@@ -101,38 +77,35 @@ function releaseAwareness(awareness: awarenessProtocol.Awareness, entry: Attache
   entry.controlledAwarenessIds.clear();
 }
 
-function buildSyncPayload(update: Uint8Array): Uint8Array {
-  const encoder = encoding.createEncoder();
-  encoding.writeVarUint(encoder, MESSAGE_SYNC);
-  syncProtocol.writeUpdate(encoder, update);
-  return encoding.toUint8Array(encoder);
-}
-
-function buildAwarenessPayload(
-  awareness: awarenessProtocol.Awareness,
-  changed: number[]
-): Uint8Array {
-  const encoder = encoding.createEncoder();
-  encoding.writeVarUint(encoder, MESSAGE_AWARENESS);
-  encoding.writeVarUint8Array(encoder, awarenessProtocol.encodeAwarenessUpdate(awareness, changed));
-  return encoding.toUint8Array(encoder);
-}
-
 function handleSyncProtocol(
   ctx: RelayContext,
   entry: AttachedTransport,
   decoder: decoding.Decoder
 ): void {
+  if (!entry.synced && !entry.joinBaseline) entry.joinBaseline = takeBoardSnapshot(ctx.doc);
   const encoder = encoding.createEncoder();
   encoding.writeVarUint(encoder, MESSAGE_SYNC);
   const syncMsgType = syncProtocol.readSyncMessage(decoder, encoder, ctx.doc, entry.originToken);
   if (encoding.length(encoder) > 1) entry.transport.send(encoding.toUint8Array(encoder));
   if (syncMsgType === syncProtocol.messageYjsSyncStep1 && !entry.synced && !entry.repliedStep1) {
     entry.repliedStep1 = true;
-    sendSyncStep1(ctx.doc, entry);
-    sendFullAwareness(ctx.awareness, entry);
+    sendSyncStep1(ctx.doc, entry.transport);
+    sendFullAwareness(ctx.awareness, entry.transport);
   } else if (syncMsgType === syncProtocol.messageYjsSyncStep2 && !entry.synced) {
     entry.synced = true;
+    const base = entry.joinBaseline;
+    entry.joinBaseline = undefined;
+    if (base) {
+      const now = Date.now();
+      ctx.emitCatchup({
+        source: 'adhoc',
+        baseline: base,
+        preMerge: base,
+        merged: takeBoardSnapshot(ctx.doc),
+        offlineAt: now,
+        reconnectedAt: now,
+      });
+    }
     ctx.emitState();
   }
 }
@@ -154,7 +127,7 @@ function handleTransportMessage(
       entry.originToken
     );
   } else if (messageType === MESSAGE_QUERY_AWARENESS) {
-    sendFullAwareness(ctx.awareness, entry);
+    sendFullAwareness(ctx.awareness, entry.transport);
   }
 }
 
@@ -169,9 +142,9 @@ function bindTransportLifecycle(ctx: RelayContext, transport: Transport): Attach
   };
   const onOpen = (): void => {
     ctx.setError(null);
-    sendSyncStep1(ctx.doc, entry);
-    sendFullAwareness(ctx.awareness, entry);
-    sendQueryAwareness(entry);
+    sendSyncStep1(ctx.doc, entry.transport);
+    sendFullAwareness(ctx.awareness, entry.transport);
+    sendQueryAwareness(entry.transport);
     ctx.emitState();
   };
   entry.unsubs.push(
@@ -209,7 +182,7 @@ function attachRelaySubscriptions(ctx: RelayContext): () => void {
   ): void => {
     for (const entry of ctx.attached.values()) {
       if (origin === entry.originToken) {
-        trackAwarenessIds(entry, ctx.doc.clientID, diff);
+        trackAwarenessIds(entry.controlledAwarenessIds, ctx.doc.clientID, diff);
         break;
       }
     }
@@ -292,6 +265,7 @@ export function createAdhocProvider(
 ): AdhocProvider {
   const attached = new Map<string, AttachedTransport>();
   const stateListeners = new Set<(state: AdhocState) => void>();
+  const catchupListeners = new Set<(cycle: CatchupCycle) => void>();
   let currentMode: SyncMode = 'offline';
   let lastError: string | null = null;
   const getState = (): AdhocState => buildAdhocState(attached, currentMode, lastError);
@@ -299,11 +273,15 @@ export function createAdhocProvider(
     const snapshot = getState();
     for (const listener of stateListeners) listener(snapshot);
   };
+  const emitCatchup = (cycle: CatchupCycle): void => {
+    for (const listener of catchupListeners) listener(cycle);
+  };
   const ctx: RelayContext = {
     doc,
     awareness,
     attached,
     emitState,
+    emitCatchup,
     setError: (m) => (lastError = m),
   };
   const unbindDoc = attachRelaySubscriptions(ctx);
@@ -316,6 +294,10 @@ export function createAdhocProvider(
   });
   return {
     ...methods,
+    onCatchupReady: (listener: (cycle: CatchupCycle) => void) => {
+      catchupListeners.add(listener);
+      return () => catchupListeners.delete(listener);
+    },
     destroy: () => {
       unbindDoc();
       for (const id of Array.from(attached.keys())) methods.removeTransport(id);
