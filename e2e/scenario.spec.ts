@@ -356,6 +356,23 @@ test('display name popup pre-fills current name and text color updates live acro
     return '';
   });
   expect(textId).toBeTruthy();
+
+  // Confirm Pixi BitmapText stays visible (even after QualityGovernor timer ticks)
+  await page.waitForTimeout(1000);
+  const visCheck = await page.evaluate((id) => {
+    const view = window.__syncforge!.scene.getViewContainer(id);
+    const label = view?.children[1] as
+      { visible?: boolean; getBounds?: () => { width: number } } | undefined;
+    return {
+      containerVisible: Boolean(view?.visible),
+      labelVisible: Boolean(label?.visible),
+      width: label?.getBounds?.().width ?? 0,
+    };
+  }, textId);
+  expect(visCheck.containerVisible).toBe(true);
+  expect(visCheck.labelVisible).toBe(true);
+  expect(visCheck.width).toBeGreaterThan(20);
+
   await expect(page.locator('[data-role="fill-label"]')).toHaveText('Text color');
   await expect(page.locator('[data-field="fill"]')).toHaveValue('#FCE7F3');
 

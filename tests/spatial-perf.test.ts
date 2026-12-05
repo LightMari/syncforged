@@ -101,7 +101,7 @@ describe('Spatial index, layer filter, RDP stroke simplify, and quality governor
       app: { screen: { width: 1280, height: 800 }, renderer },
     } as unknown as CanvasApp;
     const setLodDetailEnabled = vi.fn();
-    const scene = { setLodDetailEnabled } as unknown as SceneController;
+    const scene = { setLodDetailEnabled, getObjectCount: () => 500 } as unknown as SceneController;
     const seenTiers: QualityTier[] = [];
 
     const gov = createQualityGovernor({
@@ -116,11 +116,12 @@ describe('Spatial index, layer filter, RDP stroke simplify, and quality governor
     // First slow tick warms hysteresis; second switches to Balanced (>24ms, <=42ms)
     expect(gov.evaluate(makeMetrics(30))).toBe('Normal');
     expect(gov.evaluate(makeMetrics(30))).toBe('Balanced');
-    expect(setLodDetailEnabled).toHaveBeenLastCalledWith(false);
+    expect(setLodDetailEnabled).toHaveBeenLastCalledWith(true);
     expect(resize).toHaveBeenLastCalledWith(1280, 800, 1);
 
-    // Very slow tick triggers Turbo (>42ms)
+    // Very slow tick triggers Turbo (>42ms) and drops LOD detail on large boards (>=250)
     expect(gov.evaluate(makeMetrics(55))).toBe('Turbo');
+    expect(setLodDetailEnabled).toHaveBeenLastCalledWith(false);
 
     // Four consecutive fast ticks (<15ms) restore Normal
     for (let i = 0; i < 3; i++) expect(gov.evaluate(makeMetrics(10))).toBe('Turbo');

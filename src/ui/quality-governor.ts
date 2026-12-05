@@ -29,7 +29,7 @@ export function createQualityGovernor(deps: {
     if (Math.abs(canvasApp.app.renderer.resolution - targetRes) > 0.05) {
       canvasApp.app.renderer.resize(width, height, targetRes);
     }
-    scene.setLodDetailEnabled(next === 'Normal');
+    scene.setLodDetailEnabled(next !== 'Turbo' || scene.getObjectCount() < 250);
     onTierChange?.(tier);
   };
 

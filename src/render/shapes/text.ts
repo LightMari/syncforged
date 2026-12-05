@@ -31,9 +31,8 @@ export function createTextView(): ShapeView {
   let prevKey = '';
   let prevText: string | undefined;
   let isEditing = false;
-  let detailVisible = true;
   const syncLabelVis = (): void => {
-    label.visible = !isEditing && detailVisible;
+    label.visible = !isEditing;
   };
 
   return {
@@ -69,7 +68,6 @@ export function createTextView(): ShapeView {
       syncLabelVis();
     },
     setEditing: (editing: boolean) => ((isEditing = editing), syncLabelVis()),
-    setDetailVisible: (vis: boolean) => ((detailVisible = vis), syncLabelVis()),
     destroy: () => container.destroy({ children: true }),
   };
 }
