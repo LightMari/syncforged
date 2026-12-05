@@ -137,12 +137,14 @@ function stepMoveDrag(
     e.ctrlKey || e.metaKey
       ? { dx: 0, dy: 0, guides: [] }
       : computeMoveSnap(candidateBox, drag.snapTargets, threshold);
-  const now = performance.now();
-  if (now - drag.lastSentAt < SELECT_THROTTLE_MS) return { guides: snapped.guides, redraw: false };
-
-  drag.lastSentAt = now;
   const targetDx = rawDx + snapped.dx;
   const targetDy = rawDy + snapped.dy;
+  ctx.scene.setOptimisticMove(drag.ids, targetDx, targetDy);
+
+  const now = performance.now();
+  if (now - drag.lastSentAt < SELECT_THROTTLE_MS) return { guides: snapped.guides, redraw: true };
+
+  drag.lastSentAt = now;
   const stepDx = targetDx - drag.appliedDx;
   const stepDy = targetDy - drag.appliedDy;
   if (Math.abs(stepDx) > 0.05 || Math.abs(stepDy) > 0.05) {

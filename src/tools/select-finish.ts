@@ -1,9 +1,10 @@
+import { MIN_OBJECT_SIZE } from '../constants.ts';
 import { moveObjects, resizeObject, updateObject } from '../doc/api.ts';
+import { doc, localOrigin, objects } from '../doc/schema.ts';
 import type { Bounds } from '../render/shapes/utils.ts';
 import {
   autoReparentMovedObjects,
   computeResizedBox,
-  SELECT_MIN_SIZE,
   selectInMarquee,
   type DragState,
 } from './select-math.ts';
@@ -26,14 +27,16 @@ export function applyMultiResize(
   });
   const sx = nextBox.w / Math.max(1, drag.origBox.w);
   const sy = nextBox.h / Math.max(1, drag.origBox.h);
-  for (const item of drag.items) {
-    resizeObject(item.id, {
-      x: nextBox.x + (item.x - drag.origBox.x) * sx,
-      y: nextBox.y + (item.y - drag.origBox.y) * sy,
-      w: Math.max(SELECT_MIN_SIZE, item.w * sx),
-      h: Math.max(SELECT_MIN_SIZE, item.h * sy),
-    });
-  }
+  doc.transact(() => {
+    for (const item of drag.items) {
+      const map = objects.get(item.id);
+      if (!map) continue;
+      map.set('x', nextBox.x + (item.x - drag.origBox.x) * sx);
+      map.set('y', nextBox.y + (item.y - drag.origBox.y) * sy);
+      map.set('w', Math.max(MIN_OBJECT_SIZE, item.w * sx));
+      map.set('h', Math.max(MIN_OBJECT_SIZE, item.h * sy));
+    }
+  }, localOrigin);
 }
 
 function finishMoveDrag(
@@ -56,7 +59,9 @@ function finishMoveDrag(
       : computeMoveSnap(candidate, drag.snapTargets, 6 / ctx.canvasApp.getCamera().zoom);
   const stepDx = rawDx + snapped.dx - drag.appliedDx;
   const stepDy = rawDy + snapped.dy - drag.appliedDy;
+  ctx.scene.clearOptimisticMove(drag.ids, false);
   if (Math.abs(stepDx) > 0.1 || Math.abs(stepDy) > 0.1) moveObjects(drag.ids, stepDx, stepDy);
+  ctx.scene.clearOptimisticMove(drag.ids, true);
   autoReparentMovedObjects(drag.ids, ctx);
 }
 

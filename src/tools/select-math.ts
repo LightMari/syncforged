@@ -75,7 +75,7 @@ export type DragState =
     };
 
 export const SELECT_THROTTLE_MS = 32;
-export const SELECT_MIN_SIZE = 16;
+const SELECT_MIN_SIZE = 16;
 
 export function rotatePoint(
   pt: { x: number; y: number },

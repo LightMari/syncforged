@@ -1,10 +1,11 @@
 /**
- * Internal view reconciliation, frame nesting, z-order sorting, and Yjs hook wiring for SceneController.
+ * Internal view reconciliation, O(changes) dependency tracking, frame nesting, and Yjs hook wiring.
  */
 import type { Container } from 'pixi.js';
 import type * as Y from 'yjs';
 import { getOrderedObjectIds } from '../doc/api.ts';
 import {
+  localOrigin,
   objects,
   order,
   readObjectSnapshot,
@@ -12,6 +13,12 @@ import {
   type ShapeType,
 } from '../doc/schema.ts';
 import type { CanvasApp } from './app.ts';
+import {
+  createReverseDeps,
+  queueDependentsFromIndex,
+  updateReverseDeps,
+  type ReverseDeps,
+} from './scene-deps.ts';
 import { computeSnapshotBounds, resolveEndpointBounds } from './scene-hit.ts';
 import { createArrowView } from './shapes/arrow.ts';
 import { createEllipseView } from './shapes/ellipse.ts';
@@ -34,10 +41,15 @@ export interface ViewEntry {
   mountedParentId: string | null;
 }
 
+export { createReverseDeps };
+
 export interface SceneSyncBuckets {
   views: Map<string, ViewEntry>;
   dirtyIds: Set<string>;
   removedIds: Set<string>;
+  mountDirtyIds: Set<string>;
+  optimisticIds: Set<string>;
+  deps: ReverseDeps;
 }
 
 const VIEW_FACTORIES: Record<ShapeType, () => ShapeView> = {
@@ -52,22 +64,6 @@ const VIEW_FACTORIES: Record<ShapeType, () => ShapeView> = {
   group: createGroupView,
   image: createImageView,
 };
-
-function markDependents(
-  views: Map<string, ViewEntry>,
-  dirtyIds: Set<string>,
-  targetId: string
-): void {
-  for (const [id, entry] of views.entries()) {
-    const conn = entry.type === 'arrow' || entry.type === 'line';
-    if (
-      (conn && (entry.snap.fromId === targetId || entry.snap.toId === targetId)) ||
-      entry.snap.parentId === targetId
-    ) {
-      dirtyIds.add(id);
-    }
-  }
-}
 
 function resolveFrameAncestorId(
   views: Map<string, ViewEntry>,
@@ -85,28 +81,41 @@ function resolveFrameAncestorId(
   return null;
 }
 
-export function syncFrameMounting(views: Map<string, ViewEntry>, sceneLayer: Container): boolean {
+function mountSingleEntry(
+  views: Map<string, ViewEntry>,
+  entry: ViewEntry,
+  sceneLayer: Container
+): boolean {
+  const frameId = entry.type === 'frame' ? null : resolveFrameAncestorId(views, entry.snap);
+  const frameEntry = frameId ? views.get(frameId) : undefined;
+  const targetParent =
+    frameEntry?.type === 'frame'
+      ? (frameEntry.view as FrameShapeView).childrenContainer
+      : sceneLayer;
   let reordered = false;
-  for (const entry of views.values()) {
-    const frameId = entry.type === 'frame' ? null : resolveFrameAncestorId(views, entry.snap);
-    const frameEntry = frameId ? views.get(frameId) : undefined;
-    const targetParent =
-      frameEntry?.type === 'frame'
-        ? (frameEntry.view as FrameShapeView).childrenContainer
-        : sceneLayer;
-    if (entry.container.parent !== targetParent) {
-      entry.container.parent?.removeChild(entry.container);
-      targetParent.addChild(entry.container);
-      entry.mountedParentId = frameId;
-      reordered = true;
-    }
-    if (frameId && frameEntry) {
-      entry.container.position.set(
-        entry.container.position.x - frameEntry.snap.x,
-        entry.container.position.y - frameEntry.snap.y
-      );
-    }
+  if (entry.container.parent !== targetParent) {
+    entry.container.parent?.removeChild(entry.container);
+    targetParent.addChild(entry.container);
+    entry.mountedParentId = frameId;
+    reordered = true;
   }
+  if (frameId && frameEntry) {
+    entry.container.position.set(
+      entry.container.position.x - frameEntry.snap.x,
+      entry.container.position.y - frameEntry.snap.y
+    );
+  }
+  return reordered;
+}
+
+export function syncDirtyFrameMounting(b: SceneSyncBuckets, sceneLayer: Container): boolean {
+  if (b.mountDirtyIds.size === 0) return false;
+  let reordered = false;
+  for (const id of b.mountDirtyIds) {
+    const entry = b.views.get(id);
+    if (entry && mountSingleEntry(b.views, entry, sceneLayer)) reordered = true;
+  }
+  b.mountDirtyIds.clear();
   return reordered;
 }
 
@@ -123,93 +132,124 @@ export function applyZOrder(views: Map<string, ViewEntry>): void {
   }
 }
 
-export function upsertDirtyViews(
-  views: Map<string, ViewEntry>,
-  dirtyIds: Set<string>,
+function upsertSingleView(
+  b: SceneSyncBuckets,
+  id: string,
   sceneLayer: Container,
   editingNoteId: string | null
 ): boolean {
+  const map = objects.get(id);
+  if (!map) return false;
+  const snap = readObjectSnapshot(map);
+  let entry = b.views.get(id);
   let added = false;
-  const dirtyList = Array.from(dirtyIds).sort(
-    (a, b) =>
-      (objects.get(a)?.get('type') === 'frame' ? 0 : 1) -
-      (objects.get(b)?.get('type') === 'frame' ? 0 : 1)
-  );
-  for (const id of dirtyList) {
-    const map = objects.get(id);
-    if (!map) continue;
-    const snap = readObjectSnapshot(map);
-    let entry = views.get(id);
-    if (!entry || entry.type !== snap.type) {
-      if (entry) {
-        entry.container.parent?.removeChild(entry.container);
-        entry.view.destroy();
-      }
-      const view = VIEW_FACTORIES[snap.type]();
-      if ((snap.type === 'note' || snap.type === 'text') && view.setEditing)
-        view.setEditing(id === editingNoteId);
-      sceneLayer.addChild(view.container);
-      entry = {
-        type: snap.type,
-        view,
-        snap,
-        container: view.container,
-        bounds: computeSnapshotBounds(snap),
-        mountedParentId: null,
-      };
-      views.set(id, entry);
-      added = true;
-    } else {
-      entry.snap = snap;
-      entry.bounds = computeSnapshotBounds(snap);
+
+  if (!entry || entry.type !== snap.type) {
+    if (entry) {
+      entry.container.parent?.removeChild(entry.container);
+      entry.view.destroy();
     }
-    entry.view.update(snap, resolveEndpointBounds);
+    const view = VIEW_FACTORIES[snap.type]();
+    if ((snap.type === 'note' || snap.type === 'text') && view.setEditing)
+      view.setEditing(id === editingNoteId);
+    sceneLayer.addChild(view.container);
+    entry = {
+      type: snap.type,
+      view,
+      snap,
+      container: view.container,
+      bounds: computeSnapshotBounds(snap),
+      mountedParentId: null,
+    };
+    b.views.set(id, entry);
+    added = true;
+  } else {
+    entry.snap = snap;
+    entry.bounds = computeSnapshotBounds(snap);
   }
+
+  updateReverseDeps(b.deps, snap, id);
+  entry.view.update(snap, resolveEndpointBounds);
+  b.mountDirtyIds.add(id);
   return added;
 }
 
-export function removeDestroyedViews(views: Map<string, ViewEntry>, removedIds: Set<string>): void {
-  for (const id of removedIds) {
-    const existing = views.get(id);
-    if (!existing) continue;
-    existing.container.parent?.removeChild(existing.container);
-    existing.view.destroy();
-    views.delete(id);
+export function upsertDirtyViews(
+  b: SceneSyncBuckets,
+  sceneLayer: Container,
+  editingNoteId: string | null
+): boolean {
+  if (b.dirtyIds.size === 0) return false;
+  let added = false;
+  const dirtyList =
+    b.dirtyIds.size <= 1
+      ? Array.from(b.dirtyIds)
+      : Array.from(b.dirtyIds).sort(
+          (a, c) =>
+            (objects.get(a)?.get('type') === 'frame' ? 0 : 1) -
+            (objects.get(c)?.get('type') === 'frame' ? 0 : 1)
+        );
+  for (const id of dirtyList) {
+    if (upsertSingleView(b, id, sceneLayer, editingNoteId)) added = true;
   }
-  removedIds.clear();
+  b.dirtyIds.clear();
+  return added;
+}
+
+export function removeDestroyedViews(b: SceneSyncBuckets): void {
+  if (b.removedIds.size === 0) return;
+  for (const id of b.removedIds) {
+    const existing = b.views.get(id);
+    if (existing) {
+      existing.container.parent?.removeChild(existing.container);
+      existing.view.destroy();
+      b.views.delete(id);
+    }
+    updateReverseDeps(b.deps, null, id);
+    b.mountDirtyIds.delete(id);
+  }
+  b.removedIds.clear();
 }
 
 function applyObjectsKeyChanges(
   changes: Map<string, { action: string }>,
-  b: SceneSyncBuckets
+  b: SceneSyncBuckets,
+  skipOptimistic: boolean
 ): boolean {
   let added = false;
   for (const [id, ch] of changes.entries()) {
+    if (skipOptimistic && b.optimisticIds.has(id)) continue;
     if (ch.action === 'delete') {
       b.dirtyIds.delete(id);
       b.removedIds.add(id);
     } else {
       b.removedIds.delete(id);
       b.dirtyIds.add(id);
+      b.mountDirtyIds.add(id);
       added = true;
     }
-    markDependents(b.views, b.dirtyIds, id);
+    queueDependentsFromIndex(b.deps, b.dirtyIds, b.mountDirtyIds, id);
   }
   return added;
 }
 
 function processObjectsDeepEvents(
   events: Y.YEvent<Y.AbstractType<unknown>>[],
-  b: SceneSyncBuckets
+  b: SceneSyncBuckets,
+  isLocalOrigin: boolean
 ): boolean {
   let added = false;
   for (const ev of events) {
     if (ev.target === objects) {
-      if (applyObjectsKeyChanges(ev.changes.keys, b)) added = true;
-    } else if (typeof ev.path[0] === 'string' && objects.has(ev.path[0])) {
-      b.dirtyIds.add(ev.path[0]);
-      markDependents(b.views, b.dirtyIds, ev.path[0]);
+      if (applyObjectsKeyChanges(ev.changes.keys, b, isLocalOrigin)) added = true;
+      continue;
     }
+    const id = ev.path[0];
+    if (typeof id !== 'string' || !objects.has(id)) continue;
+    if (isLocalOrigin && b.optimisticIds.has(id)) continue;
+    b.dirtyIds.add(id);
+    b.mountDirtyIds.add(id);
+    queueDependentsFromIndex(b.deps, b.dirtyIds, b.mountDirtyIds, id);
   }
   return added;
 }
@@ -219,8 +259,8 @@ export function wireSceneHooks(
   b: SceneSyncBuckets,
   cbs: { markOrderDirty: () => void; syncNow: () => void; runCulling: () => void }
 ): () => void {
-  const onObjectsDeep = (events: Y.YEvent<Y.AbstractType<unknown>>[]): void => {
-    if (processObjectsDeepEvents(events, b)) cbs.markOrderDirty();
+  const onObjectsDeep = (events: Y.YEvent<Y.AbstractType<unknown>>[], tx: Y.Transaction): void => {
+    if (processObjectsDeepEvents(events, b, tx.origin === localOrigin)) cbs.markOrderDirty();
   };
   const onOrderChange = (): void => cbs.markOrderDirty();
   const tickCallback = (): void => cbs.syncNow();
