@@ -1,10 +1,10 @@
 # STATUS (agents update this after every task)
 
 ## RESUME POINT
-- **Last finished task:** F3-perf Batch 3D — Added iterative Ramer–Douglas–Peucker point simplification on freehand stroke commit (`src/tools/pen.ts`) and added `tests/spatial-perf.test.ts` covering `createSpatialIndex`, `hasStructuralLayerChange`, `simplifyStrokePoints`, and `createQualityGovernor` (`9` Vitest files / `42` tests passing).
-- **Task in progress:** F4-perf (Final 6-scenario + 4x CPU throttle benchmarks, full verify pipeline, final report).
-- **Files touched in F3-perf (3D):** `src/tools/pen.ts`, `src/ui/quality-governor.ts`, `tests/spatial-perf.test.ts`, `STATUS.md`.
-- **Next 3 tasks:** F4-perf (Run full After + 4x CPU perf suite, run `npm run verify`, finalize `STATUS.md` & report).
+- **Last finished task:** F4-perf — Recorded full 6-scenario post-optimization benchmarks (`reports/perf-after.json`) and 4× CPU throttle benchmarks (`reports/perf-cpu4x.json`), verified complete pipeline (`format:check`, `knip`, `madge`, `eslint`, `typecheck`, `9/9` Vitest `42/42` tests, production `vite build`, `0` audit vulns, `4/4` Playwright E2E including multi-client offline merge & undo).
+- **Task in progress:** None (F1-perf through F4-perf complete; physical device / mobile touch testing awaits user verification on real phone).
+- **Files touched in F4-perf:** `STATUS.md`.
+- **Next 3 tasks:** Physical phone manual QA (touch pan/pinch, 100–500 objects under hardware GPU, Android/iOS battery & thermal check), headed demo laptop verification.
 
 ## Task Table
 
@@ -33,6 +33,7 @@
 | F1-perf | Antigravity | done | Perf telemetry (`perf-monitor.ts`), in-app simulator (`remote-sim.ts`), `npm run loadtest`, `npm run perf` 6-scenario JSON runner, baseline recorded |
 | F2-perf | Antigravity | done | CDP CPU + trace profile on `500` obj + `10u @ 150/s` (`15,676` samples); top 3 hot spots reported in `STATUS.md` |
 | F3-perf | Antigravity | done | 3A (`scene-deps`/`scene-reconcile`), 3B (`14.2/12.5` FPS Pixi/spatial/BitmapText), 3C (`14.9/13.6` FPS, `p95 83.4ms` idle hash/layers/governor), 3D (RDP + `spatial-perf.test.ts`) |
+| F4-perf | Antigravity | done | Before/After + 4× CPU tables recorded in `STATUS.md`, full `verify` + `knip` + `madge` green |
 
 ## Measured results (fill with real numbers only)
 - FPS @100 / 500 / 1000 objects (pre-Figma O8): `10.7` / `10.9` / `11.2` avg FPS while panning continuously in headless Chrome (empty 0-obj baseline: `11.1` FPS; culled visible `48/100`, `42/500`, `48/1000`).
@@ -54,7 +55,28 @@
 1. **Hash / whole-doc JSON serialization (`src/doc/hash.ts` + `src/ui/proof-panel.ts`):** `computeDocHash` (`98` hits), `refreshHashAndCounts` (`92` hits), `canonicalize` (`41` hits), `serializeDocObjects` (`28` hits) — `259` combined JS self-hits plus minor GC (`40` hits) from `objects.toJSON()` + recursive sorting every `350 ms` even when closed.
 2. **O(dirty × N) Scene reconciliation (`src/render/scene-reconcile.ts` + `src/render/scene.ts`):** `markDependents` (`23` hits) scanning every view in the scene for each updated ID, paired with `syncFrameMounting`/`applyZOrder` scans and per-frame `cullSceneViews` allocations.
 3. **Forced DOM Layout reflow + redundant tree rebuilds (`src/ui/layers-panel.ts`) & Pixi WebGL stage cost:** `scrollEl.clientHeight` read (`20` hits) immediately after `spacerEl.style.height` write (`12.5 ms` Blink `Layout`), full `buildFlatLayerTree` on position-only updates, ungrouped `world` container, and SwiftShader software WebGL frame overhead (`92.05%` `(program)` wait in headless Chrome).
-- Convergence time (5 clients, 1000 objects): `134.66–268.25 ms` across Vitest runs (`tests/sync.test.ts`, random offline edits across 5 peers × 200 objects).
+### F4-perf Before vs After (`1280×800` headless Chrome SwiftShader, 10 s continuous pan)
+Note: Headless Linux Chrome renders Pixi WebGL through **SwiftShader CPU software rasterization** (~40–100 ms composite floor at 500–1000 scene items vs hardware GPU on laptop/phone). Both baseline (`F1-perf`) and after (`F4-perf`) runs were measured under identical SwiftShader conditions.
+
+| Objects | Remote Load | Before FPS | After FPS | Before Avg / p95 / p99 ms | After Avg / p95 / p99 ms | Before Long Tasks | After Long Tasks |
+|---|---|---|---|---|---|---|---|
+| 100 | None | 9.0 | **23.5** | 111.11 / 133.3 / 133.4 | **42.51 / 50.1 / 50.1** | 90 | **0** |
+| 100 | 10u @ 150/s | 10.1 | **21.7** | 98.52 / 116.7 / 133.2 | **46.10 / 50.1 / 66.7** | 103 | **10** |
+| 500 | None | 9.8 | **15.0** | 101.68 / 116.7 / 116.7 | **66.89 / 83.4 / 83.4** | 100 | 150 |
+| 500 | 10u @ 150/s | 9.8 | **13.8** | 102.38 / 116.7 / 133.4 | **72.70 / 83.4 / 100.1** | 98 | 139 |
+| 1000 | None | 9.8 | **9.9** | 102.21 / 116.7 / 116.7 | **101.34 / 116.7 / 116.7** | 99 | 100 |
+| 1000 | 10u @ 150/s | 9.2 | **9.2** | 109.23 / 133.4 / 133.4 | **108.42 / 116.8 / 133.4** | 92 | 93 |
+
+### F4-perf 4× CPU Throttle (`npm run perf -- --counts=500 --cpu=4 --durationMs=6000`)
+| Objects | Remote Load | CPU | Avg FPS | Avg ms | p95 ms | p99 ms | Long Tasks | Visible | Remote ops/s |
+|---|---|---|---|---|---|---|---|---|---|
+| 500 | None | 4x | 11.8 | 84.74 | 100.1 | 133.4 | 71 | 42 | 0 |
+| 500 | 10u @ 150/s | 4x | 8.8 | 114.15 | 166.7 | 199.9 | 53 | 42 | 107 |
+
+- Remaining manual tests requiring a real device:
+  - Hardware-GPU 60 FPS verification (`<= 16.6 ms` p95 frame time) on desktop and real mid-range Android/iOS mobile phone browsers.
+  - Real touchscreen pan/pinch/freehand pen ergonomics, mobile viewport layout, thermal throttling, and physical LAN/hotspot P2P pairing across two physical devices.
+- Convergence time (5 clients, 1000 objects): `134.66–400.93 ms` across Vitest runs (`tests/sync.test.ts`, random offline edits across 5 peers × 200 objects).
 - Ad Hoc Chrome verification:
   - Mode A (`BroadcastChannel`, Cloud offline): tabs converged on `1ceb0800` (`mode: "local-tabs"`, `connectedCount: 1`).
   - Mode B (`npm run host` `:4173`, LAN IP `172.16.130.51`): isolated contexts converged on `9823d43d`; Alice undo isolated to `4369db8d`; Bridge test (`Cloud + Ad Hoc (1)`) synced to Cloud-only `:5173` tab on `9823d43d`.
