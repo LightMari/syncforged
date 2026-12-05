@@ -1,10 +1,10 @@
 # STATUS (agents update this after every task)
 
 ## RESUME POINT
-- **Last finished task:** F4-perf — Recorded full 6-scenario post-optimization benchmarks (`reports/perf-after.json`) and 4× CPU throttle benchmarks (`reports/perf-cpu4x.json`), verified complete pipeline (`format:check`, `knip`, `madge`, `eslint`, `typecheck`, `9/9` Vitest `42/42` tests, production `vite build`, `0` audit vulns, `4/4` Playwright E2E including multi-client offline merge & undo).
-- **Task in progress:** None (F1-perf through F4-perf complete; physical device / mobile touch testing awaits user verification on real phone).
-- **Files touched in F4-perf:** `STATUS.md`.
-- **Next 3 tasks:** Physical phone manual QA (touch pan/pinch, 100–500 objects under hardware GPU, Android/iOS battery & thermal check), headed demo laptop verification.
+- **Last finished task:** S1 — Implemented compact catch-up object snapshots (`catchup-snapshots.ts`), IndexedDB offline baseline persistence for reload-while-offline, and lifecycle capture (`catchup-lifecycle.ts` + `provider.ts`) across `goOffline`, `goOnline`, disconnect, `connecting`, `beforeTransaction`, and `sync(true)`.
+- **Task in progress:** S2 — Pure snapshot diff, change classification, and merge overlap wording rules + full unit tests.
+- **Files touched in S1:** `src/sync/catchup-snapshots.ts`, `src/sync/catchup-lifecycle.ts`, `src/sync/provider.ts`, `tests/catchup-snapshots.test.ts`, `STATUS.md`.
+- **Next 3 tasks:** S2 (Diff + overlap classification), S3 (`lastEditedBy` + sentence builder), S4 (Card UI + Show/Next/Previous + Ad Hoc/import hooks).
 
 ## Task Table
 
@@ -34,6 +34,7 @@
 | F2-perf | Antigravity | done | CDP CPU + trace profile on `500` obj + `10u @ 150/s` (`15,676` samples); top 3 hot spots reported in `STATUS.md` |
 | F3-perf | Antigravity | done | 3A (`scene-deps`/`scene-reconcile`), 3B (`14.2/12.5` FPS Pixi/spatial/BitmapText), 3C (`14.9/13.6` FPS, `p95 83.4ms` idle hash/layers/governor), 3D (RDP + `spatial-perf.test.ts`) |
 | F4-perf | Antigravity | done | Before/After + 4× CPU tables recorded in `STATUS.md`, full `verify` + `knip` + `madge` green |
+| S1 | Antigravity | done | Catch-up snapshots (`baseline`, `preMerge`, `merged`), IDB reload persistence, `provider.ts` hooks |
 
 ## Measured results (fill with real numbers only)
 - FPS @100 / 500 / 1000 objects (pre-Figma O8): `10.7` / `10.9` / `11.2` avg FPS while panning continuously in headless Chrome (empty 0-obj baseline: `11.1` FPS; culled visible `48/100`, `42/500`, `48/1000`).

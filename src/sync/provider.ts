@@ -4,9 +4,12 @@
 import { IndexeddbPersistence } from 'y-indexeddb';
 import { WebsocketProvider } from 'y-websocket';
 import { Awareness } from 'y-protocols/awareness';
+import * as Y from 'yjs';
 import { DEFAULT_WS_PORT } from '../constants.ts';
 import { doc, localOrigin } from '../doc/schema.ts';
 import type { ConnectionStatus } from '../ui/status-bar.ts';
+import { createCatchupLifecycle, type CatchupLifecycle } from './catchup-lifecycle.ts';
+import type { CatchupCycle } from './catchup-snapshots.ts';
 
 /** Active sync lifecycle controller backed by IndexedDB + WebSocket (or local-only mode). */
 export interface SyncController {
@@ -22,6 +25,7 @@ export interface SyncController {
   goOffline(): void;
   goOnline(): void;
   onStatusChange(listener: (status: ConnectionStatus, pendingEdits: number) => void): () => void;
+  onCatchupReady(listener: (cycle: CatchupCycle) => void): () => void;
   destroy(): void;
 }
 
@@ -73,6 +77,7 @@ function createLocalEmptySyncController(wsUrl: string): SyncController {
       listener(getStatus(), 0);
       return () => listeners.delete(listener);
     },
+    onCatchupReady: () => () => undefined,
     destroy() {
       awareness.destroy();
     },
@@ -86,15 +91,33 @@ function computeWsStatus(wsProvider: WebsocketProvider, manualOffline: boolean):
   return 'offline';
 }
 
-function wireRemoteSyncEvents(
-  wsProvider: WebsocketProvider,
-  getManualOffline: () => boolean,
-  setPending: (fn: (n: number) => number) => void,
-  emitStatus: () => void
-): () => void {
-  const onWsSync = (isSynced: boolean): void => {
-    if (isSynced && !getManualOffline() && wsProvider.wsconnected) setPending(() => 0);
+interface WireRemoteOpts {
+  wsProvider: WebsocketProvider;
+  catchup: CatchupLifecycle;
+  getManualOffline: () => boolean;
+  isLocalReady: () => boolean;
+  setPending: (fn: (n: number) => number) => void;
+  emitStatus: () => void;
+}
+
+function wireRemoteSyncEvents(opts: WireRemoteOpts): () => void {
+  const { wsProvider, catchup, getManualOffline, isLocalReady, setPending, emitStatus } = opts;
+  const onWsStatus = (event: { status: string }): void => {
+    if (event.status === 'disconnected' && isLocalReady()) catchup.captureBaselineIfNeeded();
+    if (event.status === 'connecting' && isLocalReady() && !wsProvider.synced) {
+      catchup.capturePreMerge();
+    }
     emitStatus();
+  };
+  const onWsSync = (isSynced: boolean): void => {
+    if (isSynced && !getManualOffline() && wsProvider.wsconnected) {
+      setPending(() => 0);
+      void catchup.completeSyncedMerge();
+    }
+    emitStatus();
+  };
+  const onBeforeTx = (tr: Y.Transaction): void => {
+    if (tr.origin === wsProvider) catchup.lockPreMergeOnRemoteTx();
   };
   const onDocUpdate = (_update: Uint8Array, origin: unknown): void => {
     if (origin === localOrigin && computeWsStatus(wsProvider, getManualOffline()) !== 'online') {
@@ -102,12 +125,14 @@ function wireRemoteSyncEvents(
       emitStatus();
     }
   };
-  wsProvider.on('status', emitStatus);
+  wsProvider.on('status', onWsStatus);
   wsProvider.on('sync', onWsSync);
+  doc.on('beforeTransaction', onBeforeTx);
   doc.on('update', onDocUpdate);
   return () => {
-    wsProvider.off('status', emitStatus);
+    wsProvider.off('status', onWsStatus);
     wsProvider.off('sync', onWsSync);
+    doc.off('beforeTransaction', onBeforeTx);
     doc.off('update', onDocUpdate);
   };
 }
@@ -117,6 +142,8 @@ function buildSyncHandle(opts: {
   wsUrl: string;
   idb: IndexeddbPersistence;
   wsProvider: WebsocketProvider;
+  catchup: CatchupLifecycle;
+  whenLocalReady: Promise<void>;
   getState: () => {
     manualOffline: boolean;
     pendingOfflineEdits: number;
@@ -127,46 +154,38 @@ function buildSyncHandle(opts: {
   emitStatus: () => void;
   unbind: () => void;
 }): SyncController {
-  const {
-    room,
-    wsUrl,
-    idb,
-    wsProvider,
-    getState,
-    setManualOffline,
-    listeners,
-    emitStatus,
-    unbind,
-  } = opts;
   return {
-    room,
-    wsUrl,
-    idb,
-    wsProvider,
-    awareness: wsProvider.awareness,
-    whenLocalReady: idb.whenSynced.then(() => undefined),
-    getStatus: () => getState().currentStatus,
-    isManuallyOffline: () => getState().manualOffline,
-    getPendingOfflineEdits: () => getState().pendingOfflineEdits,
+    room: opts.room,
+    wsUrl: opts.wsUrl,
+    idb: opts.idb,
+    wsProvider: opts.wsProvider,
+    awareness: opts.wsProvider.awareness,
+    whenLocalReady: opts.whenLocalReady,
+    getStatus: () => opts.getState().currentStatus,
+    isManuallyOffline: () => opts.getState().manualOffline,
+    getPendingOfflineEdits: () => opts.getState().pendingOfflineEdits,
     goOffline() {
-      if (getState().manualOffline) return;
-      setManualOffline(true);
-      wsProvider.disconnect();
-      emitStatus();
+      if (opts.getState().manualOffline) return;
+      opts.catchup.captureBaselineIfNeeded();
+      opts.setManualOffline(true);
+      opts.wsProvider.disconnect();
+      opts.emitStatus();
     },
     goOnline() {
-      if (!getState().manualOffline && wsProvider.shouldConnect) return;
-      setManualOffline(false);
-      wsProvider.connect();
-      emitStatus();
+      if (!opts.getState().manualOffline && opts.wsProvider.shouldConnect) return;
+      opts.catchup.capturePreMerge();
+      opts.setManualOffline(false);
+      opts.wsProvider.connect();
+      opts.emitStatus();
     },
     onStatusChange: (listener) => {
-      const s = getState();
-      listeners.add(listener);
+      const s = opts.getState();
+      opts.listeners.add(listener);
       listener(s.currentStatus, s.pendingOfflineEdits);
-      return () => listeners.delete(listener);
+      return () => opts.listeners.delete(listener);
     },
-    destroy: () => (unbind(), wsProvider.destroy(), void idb.destroy()),
+    onCatchupReady: (listener) => opts.catchup.onCatchupReady(listener),
+    destroy: () => (opts.unbind(), opts.wsProvider.destroy(), void opts.idb.destroy()),
   };
 }
 
@@ -193,20 +212,34 @@ export function createSyncProvider(room: string): SyncController {
     if (state.currentStatus === 'online') state.pendingOfflineEdits = 0;
     for (const listener of listeners) listener(state.currentStatus, state.pendingOfflineEdits);
   };
-  const unbind = wireRemoteSyncEvents(
+  const catchup = createCatchupLifecycle(cleanRoom, doc);
+  let localReady = false;
+  const whenLocalReady = idb.whenSynced.then(async () => {
+    await catchup.initFromIdb();
+    localReady = true;
+    if (!wsProvider.wsconnected && !wsProvider.synced) {
+      if (catchup.hasActiveBaseline()) catchup.capturePreMerge();
+      else catchup.captureBaselineIfNeeded();
+    }
+  });
+  const unbind = wireRemoteSyncEvents({
     wsProvider,
-    () => state.manualOffline,
-    (fn) => {
+    catchup,
+    getManualOffline: () => state.manualOffline,
+    isLocalReady: () => localReady,
+    setPending: (fn) => {
       state.pendingOfflineEdits = fn(state.pendingOfflineEdits);
     },
-    emitStatus
-  );
+    emitStatus,
+  });
   emitStatus();
   return buildSyncHandle({
     room: cleanRoom,
     wsUrl,
     idb,
     wsProvider,
+    catchup,
+    whenLocalReady,
     getState: () => state,
     setManualOffline: (offline) => {
       state.manualOffline = offline;
