@@ -1,10 +1,10 @@
 # STATUS (agents update this after every task)
 
 ## RESUME POINT
-- **Last finished task:** F1-perf — Built the performance measurement harness: rolling `requestAnimationFrame` delta tracker + `PerformanceObserver('longtask')` + remote ops/s monitor (`src/ui/perf-monitor.ts`), in-app 10-user 150 ops/s simulator (`src/ui/remote-sim.ts`), extended Proof & Performance panel (`src/ui/proof-panel.ts`, `+100/+500/+1000/+2000` spawn, `Sim 10 users`, `avg/p95/p99` frame ms, long-task count, remote rate, quality tier), real WS headless load simulator (`npm run loadtest` -> `scripts/loadtest.ts`), and automated Playwright perf benchmark (`npm run perf` -> `scripts/perf-bench.ts`). Recorded baseline table (`100/500/1000` objects × solo & `10u @ 150/s`).
-- **Task in progress:** Ready for F2-perf (Profile `500`-object + `10`-client run with Chrome Performance tracing and report top 3 hot spots before changing code).
-- **Files touched in F1-perf:** `src/ui/perf-monitor.ts`, `src/ui/remote-sim.ts`, `src/ui/proof-panel.ts`, `src/style.css`, `scripts/loadtest.ts`, `scripts/perf-bench.ts`, `package.json`, `knip.json`, `.gitignore`, `STATUS.md`.
-- **Next 3 tasks:** F2-perf (Chrome trace profiling -> top 3 hot spots), F3-perf (Ordered optimizations with per-step measurements + `npm test`), F4-perf (Final + 4x CPU report).
+- **Last finished task:** F2-perf — Profiled `500` objects + `10` real headless WS clients (`150` ops/s) + 4s pan via Chrome DevTools CDP (`Profiler` 15,676 samples + `Tracing`) and identified the top 3 hot spots before changing code: (1) synchronous whole-doc `computeDocHash` / `toJSON()` / `canonicalize()` inside `proof-panel.ts` (`259` combined JS self-hits + GC pauses), (2) O(dirty × N) `markDependents` + full-scene `syncFrameMounting` / `applyZOrder` + per-frame `cullSceneViews` array allocation in `scene.ts`/`scene-reconcile.ts` (`23` self-hits), and (3) forced synchronous DOM layout reflow (`spacerEl.style.height` write followed by `scrollEl.clientHeight` read, `20` self-hits) + unconditional `buildFlatLayerTree` on position-only updates in `layers-panel.ts`, alongside ungrouped Pixi `world` / WebGL frame cost (`92.05%` native/GPU wait in SwiftShader).
+- **Task in progress:** Ready for F3-perf (Stepwise optimizations in strict `PROMPT_PERF_60FPS.md` order, re-measuring & running `npm test` after each).
+- **Files touched in F2-perf:** `STATUS.md`.
+- **Next 3 tasks:** F3-perf (Ordered optimization commits + measurements), F4-perf (Final + 4x CPU throttle report & manual phone checklist).
 
 ## Task Table
 
@@ -31,6 +31,7 @@
 | Q5 | Antigravity | done | `8` Vitest files / `38` tests (`95.54% S / 87.82% B / 97.07% F / 98.01% L` headless core), `fast-check` 3–5 peer property test, WS relay/security suite, Playwright 2-client offline merge + undo E2E, `.github/workflows/ci.yml`, `TESTING.md` |
 | Q6 | Antigravity | done | Dynamic `qrcode` + `vendor-yjs` chunk split (`index-*.js` `311.38 kB` / `97.10 kB` gzip, `0` chunks >500 kB), FPS @`0/500/1000` (`37.9 / 9.7 / 5.7` avg FPS, `0/45/90` culled visible in SwiftShader), full `verify` green |
 | F1-perf | Antigravity | done | Perf telemetry (`perf-monitor.ts`), in-app simulator (`remote-sim.ts`), `npm run loadtest`, `npm run perf` 6-scenario JSON runner, baseline recorded |
+| F2-perf | Antigravity | done | CDP CPU + trace profile on `500` obj + `10u @ 150/s` (`15,676` samples); top 3 hot spots reported in `STATUS.md` |
 
 ## Measured results (fill with real numbers only)
 - FPS @100 / 500 / 1000 objects (pre-Figma O8): `10.7` / `10.9` / `11.2` avg FPS while panning continuously in headless Chrome (empty 0-obj baseline: `11.1` FPS; culled visible `48/100`, `42/500`, `48/1000`).
@@ -47,6 +48,11 @@
 | 500 | 10u @ 150/s | 1x | 9.8 | 102.38 | 116.7 | 133.4 | 98 | 42 | 126 |
 | 1000 | None | 1x | 9.8 | 102.21 | 116.7 | 116.7 | 99 | 48 | 0 |
 | 1000 | 10u @ 150/s | 1x | 9.2 | 109.23 | 133.4 | 133.4 | 92 | 48 | 112 |
+
+### F2-perf Profile Top 3 Real Hot Spots (`500` objects + `10u @ 150/s` WS load, 4 s pan, `15,676` CDP samples)
+1. **Hash / whole-doc JSON serialization (`src/doc/hash.ts` + `src/ui/proof-panel.ts`):** `computeDocHash` (`98` hits), `refreshHashAndCounts` (`92` hits), `canonicalize` (`41` hits), `serializeDocObjects` (`28` hits) — `259` combined JS self-hits plus minor GC (`40` hits) from `objects.toJSON()` + recursive sorting every `350 ms` even when closed.
+2. **O(dirty × N) Scene reconciliation (`src/render/scene-reconcile.ts` + `src/render/scene.ts`):** `markDependents` (`23` hits) scanning every view in the scene for each updated ID, paired with `syncFrameMounting`/`applyZOrder` scans and per-frame `cullSceneViews` allocations.
+3. **Forced DOM Layout reflow + redundant tree rebuilds (`src/ui/layers-panel.ts`) & Pixi WebGL stage cost:** `scrollEl.clientHeight` read (`20` hits) immediately after `spacerEl.style.height` write (`12.5 ms` Blink `Layout`), full `buildFlatLayerTree` on position-only updates, ungrouped `world` container, and SwiftShader software WebGL frame overhead (`92.05%` `(program)` wait in headless Chrome).
 - Convergence time (5 clients, 1000 objects): `134.66–268.25 ms` across Vitest runs (`tests/sync.test.ts`, random offline edits across 5 peers × 200 objects).
 - Ad Hoc Chrome verification:
   - Mode A (`BroadcastChannel`, Cloud offline): tabs converged on `1ceb0800` (`mode: "local-tabs"`, `connectedCount: 1`).
