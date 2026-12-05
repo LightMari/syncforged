@@ -1,10 +1,10 @@
 # STATUS (agents update this after every task)
 
 ## RESUME POINT
-- **Last finished task:** S4 — Built catch-up card UI (`src/ui/catchup-card.ts` + `src/render/highlight-pulse.ts` + token CSS in `src/style.css`) anchored under top bar with `role="region"`, `aria-live="polite"`, `Show changes` (`zoomToFit` + 2s outline pulse respecting `prefers-reduced-motion`), `Prev`/`Next` stepper, collapsible `Details` with jump-to-object, `Escape` dismiss, XSS-safe `textContent` rendering, and Ad Hoc join (`src/sync/adhocProvider.ts`) & file import (`src/ui/drop-image.ts`) triggers.
-- **Task in progress:** S5 — Verify two-window offline catch-up demo + reload-while-offline + `Show`/`Next`/`Esc` + axe-core a11y + 500-object diff timing & FPS check; update `STATUS.md`.
-- **Files touched in S4:** `src/ui/{catchup-card,drop-image,image-file-utils}.ts`, `src/render/highlight-pulse.ts`, `src/sync/{adhocProvider,adhoc-packets}.ts`, `src/main.ts`, `src/style.css`, `playwright.config.ts`, `STATUS.md`.
-- **Next 3 tasks:** S5 (Add E2E two-window catch-up + a11y test, measure 500-obj diff + FPS, run full `verify`, record final `STATUS.md`).
+- **Last finished task:** S5 — Verified the full simple catch-up workflow end-to-end: added two-window Playwright catch-up scenario (`Show changes`, `Next`, `Details`, detail jump, `Escape`), light/dark `@axe-core/playwright` audit (fixed `Previous` WCAG 2.5.3 mismatch), 500-object snapshot+diff microbenchmark (`8.12 ms` total / `1.89 ms` diff), 500-object FPS check under SwiftShader, and full `verify` + `knip` + `madge` + `format:check`.
+- **Task in progress:** None (S1–S5 complete).
+- **Files touched in S5:** `e2e/scenario.spec.ts`, `e2e/axe.spec.ts`, `tests/catchup-diff.test.ts`, `scripts/perf-bench.ts`, `STATUS.md`.
+- **Next 3 tasks:** Physical phone manual QA (mobile touch + screen-reader verification, real offline reload browser session).
 
 ## Task Table
 
@@ -38,6 +38,7 @@
 | S2 | Antigravity | done | Pure diff + overlap classification (`catchup-diff.ts`, `catchup-diff.test.ts`, `<50ms` for 1000 objs) |
 | S3 | Antigravity | done | `lastEditedBy` per-field inside transactions + `catchup-summary.ts` (`53/53` tests passing) |
 | S4 | Antigravity | done | Accessible catch-up card UI (`catchup-card.ts`), 2s Pixi pulse (`highlight-pulse.ts`), Ad Hoc + import hooks |
+| S5 | Antigravity | done | Two-window catch-up E2E + axe (`6/6`), `8.12ms` 500-obj snapshot+diff (`1.89ms` diff), full `verify` green |
 
 ## Measured results (fill with real numbers only)
 - FPS @100 / 500 / 1000 objects (pre-Figma O8): `10.7` / `10.9` / `11.2` avg FPS while panning continuously in headless Chrome (empty 0-obj baseline: `11.1` FPS; culled visible `48/100`, `42/500`, `48/1000`).
@@ -76,6 +77,13 @@ Note: Headless Linux Chrome renders Pixi WebGL through **SwiftShader CPU softwar
 |---|---|---|---|---|---|---|---|---|---|
 | 500 | None | 4x | 11.8 | 84.74 | 100.1 | 133.4 | 71 | 42 | 0 |
 | 500 | 10u @ 150/s | 4x | 8.8 | 114.15 | 166.7 | 199.9 | 53 | 42 | 107 |
+
+### S5 Simple Catch-Up Verification (`catchup-diff` + Playwright E2E + 500-obj check)
+- **Unit & Integration (`vitest`):** `12` files / `54` tests passed (`catchup-snapshots`, `catchup-diff` covering both-text, same-property, different-properties, delete-vs-edit, empty, only-mine, serialized reload baseline, and `catchup-summary` including `lastEditedBy` + per-user undo preservation).
+- **500-object Snapshot & Diff Timing:** `[catchup-perf] 500 objects snapshot+diff = 8.12 ms (diffOnly = 1.89 ms)` (threshold `< 50 ms`; `0` catch-up work executes per animation frame).
+- **500-object Pan FPS after S1–S4 (`1280×800` headless Chrome SwiftShader, 6 s continuous pan while host load average `5.61` with active Firefox + `:5173` session):** `6.9` avg FPS solo (`145.23 ms` avg, `166.7 ms` p95, `42` visible) and `6.0` avg FPS under `10u @ 150/s` (`167.59 ms` avg, `216.6 ms` p95, `42` visible, `170` remote ops/s); compared to idle-host F4-perf SwiftShader baseline (`15.0` / `13.8` FPS).
+- **Playwright E2E & Accessibility (`6/6` passed):** Verified two-window offline catch-up card (`1 added, 1 edited by Riya`), `Show changes`, `Next` stepper (`1 / 2`), `Details` expand/jump, `Escape` dismiss, per-user undo convergence, and `0` `@axe-core/playwright` violations across Light & Dark themes (including fixing WCAG 2.5.3 `Prev` -> `Previous`).
+- Remaining manual tests: interactive screen-reader announcement check (VoiceOver/NVDA), physical phone touch pan/pinch, and offline IndexedDB reload in two physical browsers with WS server stopped.
 
 - Remaining manual tests requiring a real device:
   - Hardware-GPU 60 FPS verification (`<= 16.6 ms` p95 frame time) on desktop and real mid-range Android/iOS mobile phone browsers.

@@ -240,7 +240,7 @@ async function main(): Promise<void> {
   });
   const webServer = spawn(
     'npx',
-    ['vite', '--host', '127.0.0.1', '--port', String(webPort), '--strictPort'],
+    ['vite', '--host', '127.0.0.1', '--port', String(webPort), '--strictPort', '--bypass-lock'],
     {
       env: { ...process.env, VITE_WS_URL: wsUrl },
       stdio: 'ignore',

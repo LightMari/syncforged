@@ -207,3 +207,109 @@ test('two-client offline concurrent edit on same note & same box converges and p
     await ctxB.close();
   }
 });
+
+test('two-window offline catch-up card summarizes teammate edits and supports Show, Next, Details, and Esc', async ({
+  browser,
+}) => {
+  const room = `e2e-catchup-${Date.now()}`;
+  const ctxA = await browser.newContext({ viewport: { width: 1280, height: 800 } });
+  const ctxB = await browser.newContext({ viewport: { width: 1280, height: 800 } });
+  const pageA = await ctxA.newPage();
+  const pageB = await ctxB.newPage();
+
+  try {
+    await Promise.all([
+      enterRoomAndSetName(pageA, room, 'Asma'),
+      enterRoomAndSetName(pageB, room, 'Riya'),
+    ]);
+
+    // Seed shared note and rect on Asma -> synced to Riya
+    await pageA.evaluate(() => {
+      const api = window.__syncforge!;
+      const noteMap = api.objects;
+      api.doc.transact(() => {
+        api.tools.setActiveTool('select');
+      }, api.localOrigin);
+      void noteMap;
+    });
+    await pageA.click('[data-tool="note"]');
+    await pageA.mouse.click(400, 260);
+    const noteEditorA = pageA.locator('.sf-note-editor');
+    await expect(noteEditorA).toBeVisible();
+    await noteEditorA.fill('Agenda: ');
+    await pageA.keyboard.press('Escape');
+
+    await pageA.click('[data-tool="rect"]');
+    await pageA.mouse.move(640, 260);
+    await pageA.mouse.down();
+    await pageA.mouse.move(760, 340, { steps: 4 });
+    await pageA.mouse.up();
+    await expect(pageB.locator('[data-role="count"]')).toHaveText('2 items');
+
+    // Asma goes offline and checks IDB baseline was stored
+    await pageA.click('[data-role="offline-toggle"]');
+    await expect(pageA.locator('[data-role="offline-toggle"]')).toHaveText('Go online');
+
+    // While Asma is offline: Asma moves rect; Riya adds banner + appends note text
+    const ids = await pageA.evaluate(() => {
+      const api = window.__syncforge!;
+      let noteId = '';
+      let rectId = '';
+      for (const [id, m] of api.objects.entries()) {
+        if (m.get('type') === 'note') noteId = id;
+        if (m.get('type') === 'rect') rectId = id;
+      }
+      return { noteId, rectId };
+    });
+
+    await pageA.evaluate((id) => window.__syncforge?.tools.setSelectedIds([id]), ids.rectId);
+    const xInputA = pageA.locator('[data-field="x"]');
+    await expect(xInputA).toBeVisible();
+    await xInputA.fill('720');
+    await xInputA.press('Tab');
+
+    await pageB.evaluate((id) => window.__syncforge?.noteEditor.open(id), ids.noteId);
+    const noteEditorB = pageB.locator('.sf-note-editor');
+    await expect(noteEditorB).toBeVisible();
+    await noteEditorB.focus();
+    await pageB.keyboard.press('End');
+    await pageB.keyboard.type('Ship v1');
+    await pageB.keyboard.press('Escape');
+
+    await pageB.click('[data-tool="rect"]');
+    await pageB.mouse.move(280, 420);
+    await pageB.mouse.down();
+    await pageB.mouse.move(420, 520, { steps: 4 });
+    await pageB.mouse.up();
+    await expect(pageB.locator('[data-role="count"]')).toHaveText('3 items');
+
+    // Asma reconnects -> Catch-up card appears with Riya's changes
+    await pageA.click('[data-role="offline-toggle"]');
+    await pageA.waitForFunction(() => window.__syncforge?.sync.getStatus() === 'online');
+
+    const card = pageA.locator('[data-role="catchup-card"]');
+    await expect(card).toBeVisible();
+    await expect(card.locator('#sf-catchup-heading')).toContainText(
+      'Back online. While you were away'
+    );
+    await expect(card.locator('.sf-catchup-lines')).toContainText('1 added, 1 edited by Riya');
+
+    // Interactive card actions: Show changes, Next, Details toggle, jump to row, Esc dismiss
+    await card.locator('[data-role="show"]').click();
+    await card.locator('[data-role="next"]').click();
+    await expect(card.locator('[data-role="counter"]')).toHaveText('1 / 2');
+
+    const detailsToggle = card.locator('[data-role="details-toggle"]');
+    await detailsToggle.click();
+    await expect(detailsToggle).toHaveAttribute('aria-expanded', 'true');
+    const detailBtns = card.locator('.sf-catchup-detail-btn');
+    await expect(detailBtns).toHaveCount(3);
+    await detailBtns.first().click();
+
+    await pageA.keyboard.press('Escape');
+    await expect(card).toBeHidden();
+  } finally {
+    await ctxA.close();
+    await ctxB.close();
+  }
+});

@@ -251,4 +251,33 @@ describe('Catch-up snapshot diff and overlap classification', () => {
     expect(onlyMine.onlyMine).toBe(true);
     expect(onlyMine.diffMs).toBeLessThan(50);
   });
+
+  it('snapshots and diffs 500 objects well under 50 ms', () => {
+    const doc = new Y.Doc();
+    for (let i = 0; i < 500; i++) {
+      seedObject(doc, `p-${i}`, { type: 'rect', x: i * 15, y: (i % 20) * 90 });
+    }
+    const t0 = performance.now();
+    const base = takeBoardSnapshot(doc);
+    doc.transact(() => {
+      for (let i = 0; i < 20; i++) {
+        (doc.getMap('objects') as Y.Map<YObjectMap>).get(`p-${i}`)?.set('x', i * 30 + 5);
+      }
+    });
+    const after = takeBoardSnapshot(doc);
+    const diff = diffSnapshots({
+      source: 'reconnect',
+      baseline: base,
+      preMerge: base,
+      merged: after,
+      offlineAt: 0,
+      reconnectedAt: 5000,
+    });
+    const totalMs = Math.round((performance.now() - t0) * 100) / 100;
+    console.log(
+      `[catchup-perf] 500 objects snapshot+diff=${totalMs}ms (diffOnly=${diff.diffMs}ms)`
+    );
+    expect(diff.theirs).toHaveLength(20);
+    expect(totalMs).toBeLessThan(50);
+  });
 });

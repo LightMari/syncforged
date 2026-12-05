@@ -71,7 +71,7 @@ function buildCardDom(host: HTMLElement): CardDom {
     <div class="sf-catchup-actions">
       <button type="button" class="sf-catchup-btn sf-catchup-primary" data-role="show">Show changes</button>
       <div class="sf-catchup-stepper" data-role="stepper">
-        <button type="button" class="sf-catchup-btn" data-role="prev" aria-label="Previous changed object">Prev</button>
+        <button type="button" class="sf-catchup-btn" data-role="prev" aria-label="Previous changed object">Previous</button>
         <span class="sf-catchup-counter" data-role="counter"></span>
         <button type="button" class="sf-catchup-btn" data-role="next" aria-label="Next changed object">Next</button>
       </div>
