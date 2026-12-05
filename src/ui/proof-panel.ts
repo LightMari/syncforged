@@ -7,10 +7,16 @@ import type { SceneController } from '../render/scene.ts';
 import type { SyncController } from '../sync/provider.ts';
 import { qs, qsButton } from './dom.ts';
 import { ICONS } from './icons.ts';
+import { createPerfMonitor, type PerfMetrics } from './perf-monitor.ts';
+import { createRemoteSimulator } from './remote-sim.ts';
 
 export interface ProofPanelHandle {
   getHash(): string;
   spawnObjects(count: number): void;
+  getPerfMetrics(): PerfMetrics;
+  resetPerfMetrics(): void;
+  setQualityTierLabel(label: string): void;
+  toggleRemoteSim(): boolean;
   destroy(): void;
 }
 
@@ -79,13 +85,22 @@ function buildProofDom(host: HTMLElement, rightBarEl: HTMLElement) {
     <dl class="sf-proof-grid">
       <dt>Doc Hash</dt><dd><code data-role="p-hash">00000000</code></dd>
       <dt>Objects</dt><dd data-role="p-count">0</dd>
-      <dt>FPS</dt><dd data-role="p-fps">—</dd>
+      <dt>FPS (rAF)</dt><dd data-role="p-fps">—</dd>
+      <dt>Frame (avg/p95/p99)</dt><dd data-role="p-framems">—</dd>
+      <dt>Long Tasks (&gt;50ms)</dt><dd data-role="p-longtasks">0</dd>
+      <dt>Remote Rate</dt><dd data-role="p-rate">0 ops/s</dd>
+      <dt>Quality</dt><dd data-role="p-quality">Normal</dd>
       <dt>Sync Status</dt><dd data-role="p-status">syncing</dd>
       <dt>Pending Offline</dt><dd data-role="p-pending">0 edits</dd>
     </dl>
-    <div class="sf-proof-actions">
-      <button type="button" class="sf-proof-btn" data-spawn="100">+100 objects</button>
-      <button type="button" class="sf-proof-btn sf-proof-btn-accent" data-spawn="500">Spawn 500 objects</button>
+    <div class="sf-proof-actions sf-proof-actions-wrap">
+      <button type="button" class="sf-proof-btn" data-spawn="100">+100</button>
+      <button type="button" class="sf-proof-btn sf-proof-btn-accent" data-spawn="500">+500</button>
+      <button type="button" class="sf-proof-btn" data-spawn="1000">+1000</button>
+      <button type="button" class="sf-proof-btn" data-spawn="2000">+2000</button>
+    </div>
+    <div class="sf-proof-actions sf-proof-sim-row">
+      <button type="button" class="sf-proof-btn" data-action="toggle-sim" aria-pressed="false">Sim 10 users (150 ops/s)</button>
     </div>
   `;
   host.appendChild(panel);
@@ -96,8 +111,13 @@ function buildProofDom(host: HTMLElement, rightBarEl: HTMLElement) {
     pHashEl: qs(panel, '[data-role="p-hash"]'),
     pCountEl: qs(panel, '[data-role="p-count"]'),
     pFpsEl: qs(panel, '[data-role="p-fps"]'),
+    pFrameMsEl: qs(panel, '[data-role="p-framems"]'),
+    pLongTasksEl: qs(panel, '[data-role="p-longtasks"]'),
+    pRateEl: qs(panel, '[data-role="p-rate"]'),
+    pQualityEl: qs(panel, '[data-role="p-quality"]'),
     pStatusEl: qs(panel, '[data-role="p-status"]'),
     pPendingEl: qs(panel, '[data-role="p-pending"]'),
+    simBtn: qsButton(panel, '[data-action="toggle-sim"]'),
     closeBtn: qsButton(panel, '[data-action="close"]'),
   };
 }
@@ -105,7 +125,8 @@ function buildProofDom(host: HTMLElement, rightBarEl: HTMLElement) {
 function wireProofActions(
   dom: ReturnType<typeof buildProofDom>,
   onOpen: () => void,
-  onSpawn: (count: number) => void
+  onSpawn: (count: number) => void,
+  onToggleSim: () => void
 ): void {
   dom.toggleBtn.addEventListener('click', () => {
     const open = dom.panel.style.display === 'none';
@@ -123,11 +144,71 @@ function wireProofActions(
       if (Number.isFinite(n) && n > 0) onSpawn(n);
     });
   }
+  dom.simBtn.addEventListener('click', onToggleSim);
+}
+
+function renderPerfTelemetry(
+  dom: ReturnType<typeof buildProofDom>,
+  scene: SceneController,
+  metrics: PerfMetrics
+): void {
+  dom.pFpsEl.textContent = metrics.samples > 0 ? `${metrics.fps}` : '—';
+  dom.pFrameMsEl.textContent =
+    metrics.samples > 0
+      ? `${metrics.avgFrameMs.toFixed(1)} / ${metrics.p95FrameMs.toFixed(1)} / ${metrics.p99FrameMs.toFixed(1)}`
+      : '—';
+  dom.pLongTasksEl.textContent = `${metrics.longTaskCount}`;
+  dom.pRateEl.textContent = `${metrics.remoteUpdatesPerSec} ops/s`;
+  dom.pQualityEl.textContent = metrics.qualityTier;
+  const cull = scene.getCullingStats();
+  dom.pCountEl.textContent = `${objects.size} (${cull.visible} visible)`;
+}
+
+function bindProofTimersAndSync(opts: {
+  dom: ReturnType<typeof buildProofDom>;
+  scene: SceneController;
+  sync: SyncController;
+  perfMonitor: ReturnType<typeof createPerfMonitor>;
+  refreshHashAndCounts: (force?: boolean) => void;
+  markHashDirty: () => void;
+}): () => void {
+  const { dom, scene, sync, perfMonitor, refreshHashAndCounts, markHashDirty } = opts;
+  const onDocUpdate = (_u: Uint8Array, origin: unknown): void => {
+    markHashDirty();
+    if (origin !== localOrigin) perfMonitor.recordRemoteUpdate();
+  };
+  doc.on('update', onDocUpdate);
+  const unsubSync = sync.onStatusChange((status, pending) => {
+    dom.pStatusEl.textContent = status;
+    dom.pPendingEl.textContent = pending === 1 ? '1 edit' : `${pending} edits`;
+    dom.pPendingEl.classList.toggle('has-pending', pending > 0);
+  });
+  const fpsTimer = window.setInterval(() => {
+    refreshHashAndCounts(false);
+    renderPerfTelemetry(dom, scene, perfMonitor.getMetrics());
+  }, 350);
+  return () => {
+    window.clearInterval(fpsTimer);
+    doc.off('update', onDocUpdate);
+    unsubSync();
+  };
+}
+
+function createSimController(dom: ReturnType<typeof buildProofDom>) {
+  return createRemoteSimulator((running) => {
+    dom.simBtn.setAttribute('aria-pressed', String(running));
+    dom.simBtn.classList.toggle('sf-proof-btn-accent', running);
+    dom.simBtn.textContent = running ? 'Stop 10-user sim' : 'Sim 10 users (150 ops/s)';
+  });
 }
 
 export function createProofPanel(deps: ProofPanelDeps): ProofPanelHandle {
   const { host, rightBarEl, canvasApp, scene, sync, getUserName } = deps;
   const dom = buildProofDom(host, rightBarEl);
+  const perfMonitor = createPerfMonitor();
+  perfMonitor.start();
+  const sim = createSimController(dom);
+
   let currentHash = computeDocHash(doc);
   let hashDirty = true;
   let lastHashUpdateAt = 0;
@@ -143,39 +224,39 @@ export function createProofPanel(deps: ProofPanelDeps): ProofPanelHandle {
     const cull = scene.getCullingStats();
     dom.pCountEl.textContent = `${objects.size} (${cull.visible} visible)`;
   };
-
-  const onDocUpdate = (): void => {
-    hashDirty = true;
-  };
-  doc.on('update', onDocUpdate);
-  const unsubSync = sync.onStatusChange((status, pending) => {
-    dom.pStatusEl.textContent = status;
-    dom.pPendingEl.textContent = pending === 1 ? '1 edit' : `${pending} edits`;
-    dom.pPendingEl.classList.toggle('has-pending', pending > 0);
+  const unbindTimers = bindProofTimersAndSync({
+    dom,
+    scene,
+    sync,
+    perfMonitor,
+    refreshHashAndCounts,
+    markHashDirty: () => (hashDirty = true),
   });
-  const fpsTimer = window.setInterval(() => {
-    refreshHashAndCounts(false);
-    dom.pFpsEl.textContent = `${Math.round(canvasApp.app.ticker.FPS)}`;
-    const cull = scene.getCullingStats();
-    dom.pCountEl.textContent = `${objects.size} (${cull.visible} visible)`;
-  }, 350);
-
   const spawnObjects = (count: number): void => {
     spawnBenchObjects(count, canvasApp, getUserName());
     scene.syncNow();
     hashDirty = true;
     refreshHashAndCounts(true);
   };
-  wireProofActions(dom, () => refreshHashAndCounts(true), spawnObjects);
-
+  wireProofActions(
+    dom,
+    () => refreshHashAndCounts(true),
+    spawnObjects,
+    () => sim.toggle()
+  );
   refreshHashAndCounts(true);
+
   return {
     getHash: () => (refreshHashAndCounts(true), currentHash),
     spawnObjects,
+    getPerfMetrics: () => perfMonitor.getMetrics(),
+    resetPerfMetrics: () => perfMonitor.reset(),
+    setQualityTierLabel: (label) => perfMonitor.setQualityTier(label),
+    toggleRemoteSim: () => sim.toggle(),
     destroy: () => {
-      window.clearInterval(fpsTimer);
-      doc.off('update', onDocUpdate);
-      unsubSync();
+      unbindTimers();
+      sim.destroy();
+      perfMonitor.destroy();
       dom.toggleBtn.remove();
       dom.panel.remove();
     },

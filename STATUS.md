@@ -1,10 +1,10 @@
 # STATUS (agents update this after every task)
 
 ## RESUME POINT
-- **Last finished task:** Q6 — Code-split `vendor-yjs` (`94.64 kB` / `28.94 kB` gzip) in `vite.config.ts` and lazy-loaded `qrcode` (`23.46 kB` / `8.86 kB` gzip) in `src/ui/adhoc-host-view.ts` & `src/ui/webrtc-dom.ts`, cutting the main entry bundle `dist/assets/index-*.js` by `46%` from `576.83 kB` (`179.30 kB` gzip) down to `311.38 kB` (`97.10 kB` gzip) with zero chunks >500 kB; verified zero per-frame allocations added to the Pixi ticker; re-measured headless Chrome (`1280×800`, SwiftShader) FPS across `0 / 500 / 1000` objects (`37.9 / 9.7 / 5.7` avg FPS, `0 / 45 / 90` culled visible); verified full `format:check`, `knip`, `madge`, and `npm run verify`.
-- **Task in progress:** All Q1–Q6 stages complete cleanly. Pending only manual hardware/device passes (NVDA/VoiceOver screen-reader sweep and physical-device hotspot/LAN tests).
-- **Files touched in Q6:** `vite.config.ts`, `src/ui/adhoc-host-view.ts`, `src/ui/webrtc-dom.ts`, `README.md`, `STATUS.md`.
-- **Next 3 tasks:** Physical demo prep (headed GPU FPS check, NVDA/VoiceOver pass, two-device hotspot smoke check).
+- **Last finished task:** F1-perf — Built the performance measurement harness: rolling `requestAnimationFrame` delta tracker + `PerformanceObserver('longtask')` + remote ops/s monitor (`src/ui/perf-monitor.ts`), in-app 10-user 150 ops/s simulator (`src/ui/remote-sim.ts`), extended Proof & Performance panel (`src/ui/proof-panel.ts`, `+100/+500/+1000/+2000` spawn, `Sim 10 users`, `avg/p95/p99` frame ms, long-task count, remote rate, quality tier), real WS headless load simulator (`npm run loadtest` -> `scripts/loadtest.ts`), and automated Playwright perf benchmark (`npm run perf` -> `scripts/perf-bench.ts`). Recorded baseline table (`100/500/1000` objects × solo & `10u @ 150/s`).
+- **Task in progress:** Ready for F2-perf (Profile `500`-object + `10`-client run with Chrome Performance tracing and report top 3 hot spots before changing code).
+- **Files touched in F1-perf:** `src/ui/perf-monitor.ts`, `src/ui/remote-sim.ts`, `src/ui/proof-panel.ts`, `src/style.css`, `scripts/loadtest.ts`, `scripts/perf-bench.ts`, `package.json`, `knip.json`, `.gitignore`, `STATUS.md`.
+- **Next 3 tasks:** F2-perf (Chrome trace profiling -> top 3 hot spots), F3-perf (Ordered optimizations with per-step measurements + `npm test`), F4-perf (Final + 4x CPU report).
 
 ## Task Table
 
@@ -30,12 +30,23 @@
 | Q4 | Antigravity | done | CSP headers (`vercel.json`), WS server `maxPayload`/origin/room/IP/rate limits, malformed frame guard, doc/stroke/text/image caps, `dependabot.yml`, `SECURITY.md`, `0` audit vulns |
 | Q5 | Antigravity | done | `8` Vitest files / `38` tests (`95.54% S / 87.82% B / 97.07% F / 98.01% L` headless core), `fast-check` 3–5 peer property test, WS relay/security suite, Playwright 2-client offline merge + undo E2E, `.github/workflows/ci.yml`, `TESTING.md` |
 | Q6 | Antigravity | done | Dynamic `qrcode` + `vendor-yjs` chunk split (`index-*.js` `311.38 kB` / `97.10 kB` gzip, `0` chunks >500 kB), FPS @`0/500/1000` (`37.9 / 9.7 / 5.7` avg FPS, `0/45/90` culled visible in SwiftShader), full `verify` green |
+| F1-perf | Antigravity | done | Perf telemetry (`perf-monitor.ts`), in-app simulator (`remote-sim.ts`), `npm run loadtest`, `npm run perf` 6-scenario JSON runner, baseline recorded |
 
 ## Measured results (fill with real numbers only)
 - FPS @100 / 500 / 1000 objects (pre-Figma O8): `10.7` / `10.9` / `11.2` avg FPS while panning continuously in headless Chrome (empty 0-obj baseline: `11.1` FPS; culled visible `48/100`, `42/500`, `48/1000`).
 - FPS @500 objects (with Figma side panels, F8 before unslop): `4.9` avg FPS (`42/500` culled visible) in headless Chrome SwiftShader software WebGL (empty 0-obj baseline: `6.0` FPS).
 - FPS @500 objects (after Unslop U1–U8): `9.5` avg FPS (`43/501` culled visible) at `1280×800` and `3.3` avg FPS (`67/504` visible with ProofPanel open at `1440×900`) in headless Chrome SwiftShader; empty 0-obj baseline: `11.8` FPS. Record headed hardware-GPU FPS on demo laptop during final prep.
 - Q6 regression guard FPS (`1280×800` headless Chrome SwiftShader, production preview build): `37.9` avg FPS @ `0` objects (`0` visible), `9.7` avg FPS @ `500` objects (`45` visible culled), `5.7` avg FPS @ `1000` objects (`90` visible culled). Main bundle `dist/assets/index-*.js` = `311.38 kB` (`97.10 kB` gzip) + `vendor-yjs` `94.64 kB` (`28.94 kB` gzip) + lazy `qrcode` chunk `23.46 kB` (`8.86 kB` gzip).
+
+### F1-perf Baseline Table (`npm run perf -- --out=reports/perf-baseline.json`, `1280×800` headless Chrome SwiftShader, 10 s continuous pan)
+| Objects | Remote Load | CPU | Avg FPS | Avg ms | p95 ms | p99 ms | Long Tasks (>50ms) | Visible | Remote ops/s |
+|---|---|---|---|---|---|---|---|---|---|
+| 100 | None | 1x | 9.0 | 111.11 | 133.3 | 133.4 | 90 | 48 | 0 |
+| 100 | 10u @ 150/s | 1x | 10.1 | 98.52 | 116.7 | 133.2 | 103 | 48 | 63 |
+| 500 | None | 1x | 9.8 | 101.68 | 116.7 | 116.7 | 100 | 42 | 0 |
+| 500 | 10u @ 150/s | 1x | 9.8 | 102.38 | 116.7 | 133.4 | 98 | 42 | 126 |
+| 1000 | None | 1x | 9.8 | 102.21 | 116.7 | 116.7 | 99 | 48 | 0 |
+| 1000 | 10u @ 150/s | 1x | 9.2 | 109.23 | 133.4 | 133.4 | 92 | 48 | 112 |
 - Convergence time (5 clients, 1000 objects): `134.66–268.25 ms` across Vitest runs (`tests/sync.test.ts`, random offline edits across 5 peers × 200 objects).
 - Ad Hoc Chrome verification:
   - Mode A (`BroadcastChannel`, Cloud offline): tabs converged on `1ceb0800` (`mode: "local-tabs"`, `connectedCount: 1`).
